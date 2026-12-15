@@ -1,0 +1,117 @@
+# Restoflow — Design System & UX Direction
+
+## 1. Philosophy
+
+**"Warm precision."** Restaurants are warm, loud, hurried places; money screens must be calm, exact, and legible. Restoflow pairs a *warm paper* canvas and a *saffron* signature with *ink-dark* structure and monospaced, tabular numbers. It should feel like a well-run kitchen pass: nothing decorative, everything has a job.
+
+Brand personality: confident, quick, trustworthy, a little appetising. Never corporate-blue, never glassmorphism, never gradient-everything.
+
+Three surfaces, three moods (same tokens, different density/chrome):
+
+| Surface | User | Mood | Density |
+| --- | --- | --- | --- |
+| `super-admin` | Platform owner | "Control room" — cool ink sidebar, restrained | Comfortable desktop |
+| `restaurant-web` Admin | Restaurant owner/manager | "Back office" — warm, data-rich | Dense desktop, tablet OK |
+| `restaurant-web` Counter | Cashier at the till | "Cash register" — big, touch-first, focused | Spacious, tablet landscape primary |
+
+## 2. Tokens
+
+Implemented as CSS variables in `globals.css` (shadcn naming) and mapped in `tailwind.config`. HSL shown as hex for clarity.
+
+### Colour (light — primary theme; dark theme is optional/post-v1 except Counter "night mode" toggle later)
+
+| Token | Hex | Use |
+| --- | --- | --- |
+| `--background` | `#FAF6EF` | Page canvas (warm paper) |
+| `--surface` / card | `#FFFFFF` | Cards, tables, dialogs |
+| `--surface-sunken` | `#F3EDE2` | Inputs bg, table header, side panels |
+| `--border` | `#E6DDCC` | Hairlines |
+| `--ink` (foreground) | `#1B1714` | Text, primary buttons |
+| `--ink-muted` | `#6B6257` | Secondary text (4.9:1 on background) |
+| `--ink-faint` | `#9A8F80` | Placeholders, disabled |
+| `--primary` | `#1B1714` | Primary buttons (ink), text on it `#FAF6EF` |
+| `--saffron` (brand accent; shadcn's own `--accent` stays the neutral hover tint) | `#F2A516` | Signature: active nav marker, focus ring, key CTA on Counter (Charge button), highlights. Text on saffron is `--ink` |
+| `--accent-deep` | `#B87400` | Saffron as text/icon on light bg (4.6:1) |
+| `--chili` (danger) | `#C62F1F` | Void/refund/destructive |
+| `--herb` (success) | `#2F7D4F` | Paid, completed |
+| `--tamarind` (info/booked) | `#6B3FA0` | Booked state |
+| `--warn` | `#C26A00` | Pending / archived |
+| Super-admin sidebar | `#14202E` (slate ink) with saffron active marker | Differentiates platform control room |
+| Payment-method chips | CASH `#2F7D4F`, BKASH `#E2136E`, NAGAD `#F6921E`→ use `#D9780B` for AA, CARD `#2B4C9B` | Method recognition (always with text label) |
+
+Status colour is **never the only signal** — always icon or label.
+
+### Typography
+
+- Display / headings: **Bricolage Grotesque** (600/700) — characterful but clean.
+- Body / UI: **Geist Sans** (400/500/600).
+- Numbers, receipts, receipt numbers, tables of money: **Geist Mono** with `font-variant-numeric: tabular-nums`.
+- Bengali fallback: **Hind Siliguri** appended to every stack so Bangla names (customers, staff, dishes) render well.
+- Scale (px / line-height): 12/16 caption · 14/20 body-sm (admin default) · 16/24 body (counter default) · 18/28 lead · 22/28 h3 · 28/34 h2 · 36/40 h1 · 56/56 POS total.
+- Load via `next/font` (self-hosted, `display: swap`).
+
+### Spacing, radius, elevation, motion
+
+- 4-pt grid: 4, 8, 12, 16, 24, 32, 48, 64. Page padding 24 (desktop) / 16 (mobile). Card padding 20.
+- Radius: 6 (inputs/chips), 10 (buttons, cards), 16 (dialogs, receipt sheet). No fully pill buttons except status chips.
+- Elevation: borders first; shadow only for overlays: `0 8px 24px -8px rgba(27,23,20,.18)`.
+- Motion: 120 ms (hover/press), 200 ms (dialogs, popovers, tab content), 320 ms (page-level list stagger, max 40 ms per item, first load only). Easing `cubic-bezier(.2,.8,.2,1)`. Honour `prefers-reduced-motion` (disable stagger/translate; keep opacity).
+
+## 3. Core components (shadcn-based, restyled via tokens)
+
+Button (primary ink, accent saffron for the single hero action per screen, ghost, destructive chili outline→solid on confirm) · Input/Select/Textarea (sunken bg, 2 px saffron focus ring offset 2) · DataTable (sticky header, zebra none, row hover sunken, mono numeric right-aligned columns, empty/loading/error rows) · `MoneyText` (mono, ৳ prefix, minor→display) · `StatusBadge` (icon + label, tinted bg at 12 % of status colour) · `PaymentChip` · `PageHeader` (title + description + actions) · `StatCard` (label, value mono 28, optional delta none in v1) · `EmptyState` · `ConfirmDialog` (destructive requires typed reason where spec demands) · `ImageUpload` (EdgeStore, drag/drop, preview, progress, remove) · `Stepper/Qty` (touch +/- 48 px) · `Toast` (sonner) · `Skeleton`.
+
+## 4. Layouts & navigation
+
+### Super Admin
+Left sidebar 240 px (slate ink, logo mark "Restoflow" in Bricolage + saffron dot), items: **Tenants**. Content: tenants as a card grid (logo, name, subdomain, admin status chip "Admin created"/"Needs admin" warn). "New tenant" in a right-side sheet (logo upload at top, big preview). Tenant detail: branding card + "Initial admin" card (create form or created-state with email). Minimal; no charts.
+
+### Restaurant Admin
+- Top-left: **tenant logo + name + slogan (truncate)** (branding is the product's face); nav in left sidebar 232 px, warm ink `#1B1714`, text paper, active item has saffron 3 px left marker + sunken tint. Collapses to icon rail at ≤1100 px; bottom sheet drawer ≤768 px.
+- Items: **Overview** (finance quick view), **Finance**, **Branches**, **Staff**, **Menu**, **Tables** (via branch), **Settings** (cutoff hour).
+- Branch selector lives in page header on Finance/Staff/Tables, not global; "All branches" explicit option on Finance.
+- **Branches (T04):** `PageHeader` with "New branch"; status segmented control (All · Active · Archived, `role=radiogroup`); table (name + phone, address, mono prefix, `StatusBadge`, staff count, row actions Edit / Archive in chili ghost) → stacked cards <768. Create/edit in a right sheet; receipt prefix auto-suggested from the name (first 3 letters), mono, disabled in edit with helper text. Archive/unarchive via `ConfirmDialog` listing consequences. **Settings (T04):** one card "Business day cutoff" with a 24-hour select (12-hour labels, mono) and a live plain-language explanation (`aria-live`).
+- Finance: period segmented control (Day/Week/Month) + date picker + branch select; a hero row of 4 StatCards (Gross paid sales · Orders · Avg order · Booking fees), payment-method breakdown as a **horizontal stacked bar + legend table** (no pie charts), void/refund panel with chili accent, per-branch table when "All". Use the `dataviz` skill when building charts.
+
+### Counter (POS) — touch-first, tablet landscape ≥1024 px primary
+- No sidebar. Slim top bar: tenant logo + branch name (left), tabs **New sale · Orders · Bookings · Tables** (centre), staff name + logout (right).
+- **New sale:** two-pane. Left 62 %: category chips (horizontal scroll, 48 px), search, item grid of large cards (name, price mono; 88 px min height; tap adds 1; long-press nothing). Right 38 % sticky cart: lines with Qty stepper, line total, subtotal; **total in 56 px mono**; optional phone field (labelled "Phone (optional)"); big saffron **Charge ৳total** button → payment sheet: method rows (CASH/BKASH/NAGAD/CARD) each with amount input, "Fill remaining" shortcut, live "Remaining ৳0" indicator (green when 0; Confirm disabled otherwise). Success → receipt screen with Print and "New sale" (auto-focus).
+- Portrait/phone (<768): cart becomes a bottom bar → full-screen sheet.
+- **Receipt:** centred 80 mm-wide sheet (Geist Mono body), logo, name, HQ address, branch, receipt no., timestamp, items, payments, total; `@media print` hides chrome, sets 80 mm width. VOID/REFUNDED shows diagonal stamp banner in chili (screen + print).
+- **Orders:** list + search by receipt/phone, row → receipt; Void/Refund buttons (chili outline) open a dialog with a required reason textarea.
+- **Bookings/Tables:** day timeline per table (rows = tables, columns = time, 30-min grid, bookings as tamarind blocks, seated herb, cancelled struck/greyed hidden by default); tap empty slot → create sheet; conflicts shown inline from 409 as "Table 4 is booked 7:00–8:30 PM".
+
+## 5. Interaction patterns
+
+- **Forms:** labels above fields, helper text below, errors in chili with icon, server field errors mapped; submit button shows spinner and disables; never clear form on error.
+- **Destructive:** two-step (button → dialog). Archive branch dialog states consequences ("No new orders or bookings; still in reports").
+- **Optimistic UI** only for qty steppers and toggles (menu active); never for payments/void/refund.
+- **Keyboard (admin):** `/` focus search, `Esc` close sheet. Counter is touch-first but all controls reachable by keyboard.
+- Toasts for success (3 s), inline banners for blocking errors.
+
+## 6. States
+
+- **Loading:** skeletons shaped like final content (never full-page spinners except boot). Tenant boot: centred logo-less Restoflow mark pulse ≤ 1 s.
+- **Empty:** illustrated with a simple 1-colour line icon (lucide), one-sentence explanation + primary action ("No menu items yet — Add your first dish").
+- **Error:** inline retry card for failed fetches; full-page "This restaurant isn't available" if branding boot fails (no stale/partial branding).
+- **Archived branch:** warn badge "Archived", POS/booking actions disabled with tooltip reason.
+- **Inactive menu item:** muted in admin with "Hidden from POS" badge; absent in POS.
+
+## 7. Responsive
+
+Breakpoints: 640 / 768 / 1024 / 1280. Admin tables become stacked cards <768. Counter targets 10" tablet landscape (1024×768) first, then ≥1280 desktop till, then phones as degraded-but-working. Minimum touch target 44 px (Counter 48 px).
+
+## 8. Accessibility
+
+WCAG 2.2 AA: contrast ≥4.5:1 text (saffron used as fill with ink text, never as thin text on white), visible 2 px focus ring, semantic landmarks, labelled inputs, `aria-live` on payment remaining and toasts, dialogs trap focus, reduced-motion respected, no colour-only status, tabular numerals for money, print-friendly receipt.
+
+## 9. Imagery & branding
+
+- Tenant logo shown in Admin sidebar, Counter top bar, login page card, and receipt; rendered in a 40 px rounded-10 container with `object-contain` on white; fallback = initials tile in saffron.
+- Staff avatar: 40/96 px circle, initials fallback.
+- Login screen: split layout — left ink panel with tenant logo, name, slogan (so each deployment visibly differs); right form card. Super-admin login: Restoflow mark on slate.
+- Icons: lucide-react only, 1.75 stroke.
+
+## 10. Implementation rules
+
+1. Use tokens only — no raw hex in components. 2. Build shared components in `components/` of each app (duplicated across the two apps deliberately; keep them visually in sync by copying from this spec). 3. Every new screen must define loading/empty/error states before merge. 4. Update this file when tokens or patterns change.
