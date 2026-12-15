@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  COUNTER
+}
+
+enum StaffType {
+  COUNTER
+  GENERAL
+}
+
+enum BranchStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum OrderStatus {
+  PAID
+  VOIDED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  BKASH
+  NAGAD
+  CARD
+}
+
+enum BookingStatus {
+  BOOKED
+  SEATED
+  COMPLETED
+  CANCELLED
+}
+
+enum BookingFeeType {
+  ADVANCE
+  CHARGE
+}
+
+model Tenant {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  name       String
+  subdomain  String   @unique
+  logoUrl    String
+  hqAddress  String
+  slogan     String?
+  cutoffHour Int      @default(4) // business-day cutoff hour, 0-23 (Asia/Dhaka)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  users      User[]
+  branches   Branch[]
+}
+
+model User {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId     String?  @db.ObjectId // null only for SUPER_ADMIN
+  role         Role
+  email        String   @unique // stored lower-case
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, role])
+}
+
+model Branch {
+  id            String       @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String       @db.ObjectId
+  name          String
+  address       String
+  phone         String?
+  receiptPrefix String // e.g. "GUL"; immutable (never in PATCH)
+  status        BranchStatus @default(ACTIVE)
+  archivedAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  tenant        Tenant       @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, receiptPrefix])
+}

@@ -1,0 +1,75 @@
+# Requirements Traceability
+
+Every requirement in `restoflow-final.md` gets an ID, an implementing task, and a verification. Task IDs refer to [delivery/](delivery/README.md). "Verify" = how the task proves it.
+
+## Requirements
+
+| ID | Requirement (source §) | Task(s) | Verify |
+| --- | --- | --- | --- |
+| R-STK-1 | Next.js App Router + shadcn + Tailwind; Express; Prisma+Mongo; EdgeStore (§1) | T00 | Scaffolds boot; `prisma db push` works |
+| R-TEN-1 | One shared MongoDB (§2) | T00 | Single `DATABASE_URL` used by API |
+| R-TEN-2 | Restaurant deployment reads `NEXT_PUBLIC_TENANT_ID`, loads branding on boot, passes tenant context to API (§2) | T03 | Component test + DC-1 — verified T03: `lib/env.test.ts`, `tenant.test.tsx`; two live instances (see T03 log) |
+| R-TEN-3 | `tenantId` only on tenant-owned roots; scope derived otherwise (§2) | T01, T04–T09 | Schema review; cross-tenant 404 tests — T04: `branches.test.ts` ("admin reads own branch; other tenant … -> 404", PATCH/archive "cross-tenant -> 404", settings "only touches the caller tenant") |
+| R-TEN-4 | Super Admin has no tenant (§2) | T01, T02 | Login test; tenant endpoints reject SA |
+| R-ROLE-1 | SUPER_ADMIN: create/list tenants, first ADMIN (§3) | T02 | API tests |
+| R-ROLE-2 | ADMIN: branches, staff, profiles, menu, branch finance (§3) | T04, T05, T06, T10 | API tests + role matrix test — branches part verified T04: `branches.test.ts` (COUNTER/SA → 403 on writes, counter scope 403) |
+| R-ROLE-3 | COUNTER: own branch bookings, POS, receipts, void/refund (§3) | T07–T09 | API tests incl. cross-branch 403 |
+| R-ROLE-4 | GENERAL cannot log in; roster only (§3) | T05 | Test: no user row, login impossible — UI side T03: `role-routing.test.ts`, `session-gate.test.tsx`; backend side T05 |
+| R-ROLE-5 | Unauthorized role / cross-branch → 403 (§3) | T01 + every module | Role-matrix test in T11 |
+| R-AUTH-1 | JWT + hashed passwords + role guard (§7.1) | T01 | Auth tests; no hash in responses |
+| R-SA-1 | Create tenant: logo, name, hqAddress, subdomain required; slogan optional (§4.1) | T02 | API + UI |
+| R-SA-2 | Create initial ADMIN, hashed, never returned (§4.1) | T02 | API test asserts no password fields |
+| R-BR-1 | Create/edit branches (§4.2) | T04 | API + UI — verified T04: `branches.test.ts` (POST/PATCH suites), `branches-view.test.tsx`, live API run (T04 log) |
+| R-BR-2 | Archive instead of delete; archived blocks orders/bookings; still in historical reports (§4.2) | T04 (archive), T07/T09 (block), T10 (reports) | Tests in each — archive part verified T04: `branches.test.ts` ("archive / unarchive", "assertBranchActive"); blocking T07/T09; reports T10 |
+| R-ST-1 | Create COUNTER/GENERAL staff in a branch (§4.3) | T05 | API |
+| R-ST-2 | COUNTER needs credentials; GENERAL none (§4.3) | T05 | API |
+| R-ST-3 | Profile: avatar, name, phone, address, notes/designation (§4.3) | T05 | API + UI |
+| R-ST-4 | Transfer must not rewrite past orders (§4.3) | T05 (transfer), T07 (snapshots) | Test: transfer then fetch old order |
+| R-MN-1 | Menu CRUD + `isActive` toggle: name, category, base price (§4.4) | T06 | API + UI |
+| R-MN-2 | POS only selects active items (§4.4) | T06 (filter), T07 (enforce) | `ITEM_INACTIVE` test |
+| R-POS-1 | Pick items+qty, system computes subtotal and total (§4.5) | T07, T08 | API test; UI |
+| R-POS-2 | `customerPhone` optional (§4.5) | T07, T08 | Test with/without |
+| R-POS-3 | Split payments CASH/BKASH/NAGAD/CARD; sum = total (§4.5) | T07, T08 | `PAYMENT_MISMATCH` tests |
+| R-POS-4 | Snapshot item name+price on order (§4.5) | T07 | DC-3 test |
+| R-POS-5 | Unique sequential receipt no.; printable receipt (logo, name, HQ, branch, items, payments, timestamp) (§4.5) | T07 (number), T08 (view) | Concurrency test; print preview |
+| R-POS-6 | Never hard-delete; VOIDED/REFUNDED with required reason (§4.5); Admin refund anytime (Q-005) | T07, T08 (counter UI), T05-style Admin refund UI in T08 | Tests; no DELETE route |
+| R-TB-1 | Tables per branch: unique code, capacity; admin or counter setup (§4.6) | T06 | API |
+| R-BK-1 | Phone bookings with start/end; default 90 min (§4.6) | T09 | API |
+| R-BK-2 | Block overlapping active bookings on same table → 409 (§4.6, DC-5) | T09 | Overlap + concurrency tests |
+| R-BK-3 | Optional fee, type `ADVANCE` (credited against final bill) vs `CHARGE` (§4.6) | T09 (record), T07 (credit), see Q-001 | Tests |
+| R-BK-4 | Status BOOKED→SEATED→COMPLETED or CANCELLED (§4.6) | T09 | Transition tests |
+| R-FIN-1 | Filter branch/all + day/week/month relative to date (§4.7) | T10 | API tests |
+| R-FIN-2 | Asia/Dhaka, configurable cutoff default 4 (§4.7) | T04 (setting), T10 | 12:30 AM boundary test — configurable part verified T04: `branches.test.ts` "/tenant/settings" suite, `cutoff.test.ts`; boundary math T10 |
+| R-FIN-3 | Gross paid sales, order count, AOV (§4.7) | T10 | Fixture tests |
+| R-FIN-4 | Payment-method totals (§4.7) | T10 | DC-4 |
+| R-FIN-5 | Voided/refunded counts+totals, excluded from paid sales (§4.7) | T10 | DC-6 |
+| R-FIN-6 | Booking fees split ADVANCE vs CHARGE (§4.7) | T10 | Fixture tests |
+| R-ES-1 | EdgeStore route handler at `app/api/edgestore/[...edgestore]/route.ts` (§5) | T02 (super-admin), T05 (restaurant-web) | Upload works |
+| R-ES-2 | Buckets `tenantLogos`, `staffAvatars` (§5) | T02, T05 | Config review |
+| R-ES-3 | Client uploads directly; only URL sent to Express (§5) | T02, T05 | Network inspection / API accepts URL only |
+
+## Non-goals (must stay unbuilt)
+
+| ID | Non-goal | Guard |
+| --- | --- | --- |
+| NG-1 | Online payment gateways | No gateway SDK/deps; T11 dependency audit |
+| NG-2 | KDS / waiter handheld ordering | No kitchen/waiter screens; GENERAL is roster-only |
+| NG-3 | Inventory, recipes, wastage | No such models |
+| NG-4 | Customer delivery/ordering app | No public ordering routes |
+| NG-5 | Host-header multi-tenant routing | Tenant via env only; no host parsing |
+| NG-6 | SMS/WhatsApp | No messaging deps |
+
+## Done criteria (spec §8) → verification
+
+| ID | Criterion | Task | Verification |
+| --- | --- | --- | --- |
+| DC-1 | Two restaurant-web instances (different tenant ids) show different logo/name/HQ/slogan | T03, T11 | Run two instances on two ports; Playwright asserts distinct branding — partial T03 (two dev instances, distinct login HTML); Playwright in T11 |
+| DC-2 | GENERAL can't log in; COUNTER can't reach finance or another branch | T05, T11 | API + Playwright: 403s |
+| DC-3 | Editing a menu price leaves past receipts unchanged | T07, T11 | Test: order → patch price → refetch order |
+| DC-4 | CASH+BKASH split reconciles in finance | T10, T11 | Fixture: payments sum equals gross |
+| DC-5 | Overlapping booking → 409 | T09, T11 | Sequential + parallel requests |
+| DC-6 | Voided orders drop out of paid revenue but stay in void totals | T10, T11 | Fixture test |
+
+## Assumptions & open questions touching requirements
+
+See [notes.md](notes.md) (assumptions A-xx) and [question.md](question.md) (Q-xxx). Requirements marked "see Q-001" proceed on the stated default until answered.

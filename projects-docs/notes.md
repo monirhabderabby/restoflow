@@ -1,0 +1,67 @@
+# Technical Notes (architect's working notebook)
+
+Keep organised; append under the right heading; don't duplicate other docs — link instead.
+
+## Discoveries
+
+- 2026-12-15 — Repo at start contained only empty `backend/`, `restaurant-web/`, `super-admin/`, `projects-docs/` and `master-prompt.md`. `CLAUDE.md`, `.claude/`, and the files inside `projects-docs/` did **not** exist despite the brief; all created in the planning phase.
+- 2026-12-15 — `restoflow-final.md` was not on disk; it was saved verbatim from the planning-session attachment to [restoflow-final.md](restoflow-final.md) and mapped in [traceability.md](traceability.md). If the PO has a newer original, replace it and diff against traceability.
+- 2026-12-15 — Spec paths `apps/super-admin`, `apps/restaurant-web`, `services/api` are superseded by the mandatory root layout: `super-admin/`, `restaurant-web/`, `backend/`. Everything else in the spec is unchanged.
+- Not a git repository yet. `git init` is a user decision; a root `.gitignore` exists.
+
+## Assumptions (A-xx) — adopted by the architect, reversible; none change approved behaviour
+
+| ID | Assumption | Basis |
+| --- | --- | --- |
+| A-01 | `total = subtotal` in v1 (no tax, service charge, discount) | Spec mentions none; "computes subtotal and total" |
+| A-02 | Currency BDT, displayed `৳1,234.50`, stored as integer poisha | Dhaka timezone, bKash/Nagad |
+| A-03 | `User.email` globally unique (lower-cased) | Simple login; tenant checked via header |
+| A-04 | ADMIN can set tenant business-day cutoff hour; default 4 | Spec: "configurable" |
+| A-05 | `SEATED` bookings cannot be cancelled (must complete); `BOOKED → CANCELLED` only | Spec lists CANCELLED as alternative to the SEATED path |
+| A-06 | Exactly one initial ADMIN created by SUPER_ADMIN; further ADMINs out of scope | Spec: "first ADMIN" only |
+| A-07 | Booking requires `customerName` + `customerPhone` (phone bookings) | Spec calls them phone bookings; POS phone stays optional |
+| A-08 | ADMIN has no POS/booking/void powers; sees sales via finance. **Amended by Q-005:** ADMIN can refund any tenant order at any time | Spec §3 table + PO answer |
+| A-09 | Deactivating (not deleting) users/staff/menu/tables; archived branch staff stay but cannot sell | Spec forbids hard delete of orders; consistency |
+| A-10 | Tenant `isActive=false` blocks login for that tenant's users | Super-admin hygiene; no UI beyond a toggle in T02 |
+| A-11 | Refunds/voids record state only; no money movement or payment-gateway reversal | Non-goal NG-1 |
+| A-12 | Counter user sees receipt reprint for own branch orders any time | Receipt view requirement |
+
+## Technical considerations
+
+- Prisma + Mongo requires a replica set for `$transaction`. Local dev recipe lives in T00 (single-node `mongod --replSet rs0` + `rs.initiate()`), and `DATABASE_URL` must include `?replicaSet=rs0`.
+- Prisma Mongo composite `type` blocks are used for `Order.items` / `Order.payments` (embedded, immutable snapshot). Filtering on nested payment methods for finance may need `aggregateRaw`; prefer an in-service reduction over the bounded range first, measure, then optimise.
+- Next.js `NEXT_PUBLIC_*` values are inlined at build time → each restaurant deployment is a separate build/env. Two-instance acceptance (DC-1) = two `next dev -p` processes with different env.
+- Money formatting: use `Intl.NumberFormat('en-BD')` with manual `৳` prefix for consistent output.
+
+## Lessons learned
+
+- **super-admin port (2026-12-15):** `npm run dev|start` go through `super-admin/scripts/run-next.mjs`: 3000 if free, else 3001, else exit with a message; `PORT` overrides. Plain `next dev` would walk on to 3002+ and `next start` never falls back. Locally restaurant-web often holds 3000, so keep both `http://localhost:3000` and `:3001` in the API's `CORS_ORIGINS`.
+
+- **T04 — counter scope before T05:** `resolveBranchId` still returns `null`, so every COUNTER is 403 on every branch. Counter-scope rules are tested with a hand-built `RequestContext` against the real DB (`getBranch`/`listBranches`); T05 owes the HTTP version.
+- **T04 — `branchScope` loader lives in the middleware** (Prisma `findUnique` + ObjectId regex), not in `branches.service`, because the service imports `assertBranchAccess` from the middleware (circular import otherwise). Signature is now `branchScope(param = 'branchId', loader?)`.
+- **T04 — form sheets without reset effects:** `eslint-plugin-react-hooks` (`set-state-in-effect`) rejects `useEffect(() => { setX(); reset() }, [open])`. Pattern: the sheet renders an inner `<Form key={entity?.id ?? 'new'} />` with `defaultValues`; Base UI unmounts popup content on close, so each open starts fresh.
+- **T04 — RTL cleanup:** vitest runs with `globals: false`, so Testing Library does **not** auto-cleanup; component tests that render more than once must call `cleanup()` in `afterEach`.
+- **T04 — shadcn `add dialog`** prompts to overwrite `button.tsx` (stdin closed → aborts). Back up `button.tsx`, run with `-o`, restore it, then apply the `cn` fix from the T02 lesson.
+- **T04 — Base UI Select** shows the raw value in `SelectValue` unless the Root gets `items=[{value,label}]`; values can be numbers (cutoff hours).
+- **T04 — 409 field mapping:** conflicts put the field in `error.details[{path}]` (same shape as 422) so forms map both generically; don't match on message text.
+- **T04 — live checks without touching real data:** start a `MongoMemoryReplSet` from `backend/` (`node --input-type=module -e …`), `prisma db push`, `db:seed`, run the API with env on the command line (`PORT=4010`). `tsx -e` is CJS, so wrap top-level `await` in an async IIFE.
+
+- **T03 — Cache Components boot pattern:** with `cacheComponents: true` the tenant fetch lives in a `'use cache'` function that *throws* on failure (errors are not cached); `TenantBoot` calls `await connection()` first so branding is request-time, wrapped in `<Suspense fallback={<BootScreen/>}>`. Catching inside the cached function would cache the "unavailable" result for 5 minutes.
+- **T03 — shared cookie on localhost:** `rf_token` ignores ports, so two restaurant-web instances (and super-admin) share one cookie. A session from another tenant yields `403 Tenant mismatch` on `/auth/me`; the UI treats 401 *and* 403 as "signed out → /login". `proxy.ts` never redirects away from `/login`, so a stale cookie cannot loop.
+- **T03 — running two instances:** `next dev` locks `.next/dev` per directory, so a second instance needs its own copy of the app (`cp -cR node_modules` clone on APFS; a symlinked `node_modules` breaks Turbopack's root detection). T11/DC-1 must account for this (or build per tenant and `next start`).
+- **T03 — `.env.local` / `.env.example`:** both match the `.env.*` deny rules, so env was passed on the command line and `.env.example` is still deferred; required vars are documented in `restaurant-web/README.md`.
+- **T03 — local ports:** :4000 may already be taken by a developer's own API; run a throwaway API with `PORT=4010` and point `NEXT_PUBLIC_API_URL` at it.
+
+- **T02 — shadcn `cn`:** every `npx shadcn add` regenerates `import { cn } from "cn"` and re-adds the `cn` npm package. After adding components run `sed -i '' 's#import { cn } from "cn"#import { cn } from "@/lib/utils"#' src/components/ui/*.tsx && npm rm cn`. Use `-o` if the CLI prompts about overwriting `button.tsx`; stdin must be closed (`</dev/null`) or it hangs.
+- **T02 — Next 16:** `middleware.ts` is now `proxy.ts` exporting `proxy()`; route `params` are Promises (`use(params)` in client pages).
+- **T02 — EdgeStore 1.0:** env vars are `EDGESTORE_ACCESS_KEY`/`EDGESTORE_SECRET_KEY`; `createContext` must return string-valued objects (no `null`).
+- **T02 — cookies across ports:** on `localhost` the API cookie (:4000) is visible to the Next proxy (:3001) because cookies ignore ports; in production the API must sit under the same parent domain (`COOKIE_DOMAIN`).
+- **T01 — Express 5:** async middleware/handlers that throw are forwarded to the error handler natively; `req.query` is a getter, so `validate()` redefines it for queries.
+- **T01 — tests & DB:** `tests/global-setup.ts` runs `prisma db push` on the ephemeral replica set so unique indexes exist; it sets `DATABASE_URL` before `src/config/env.ts` loads, so `backend/.env` (Atlas) is never used by tests.
+- **T01 — fixtures:** bcrypt cost 12 is slow; test helpers hash once and reuse.
+- **T00 — `.env.example` vs deny rule:** `.claude/settings.json` denies `Edit(./**/.env.*)`, which also matches `.env.example`; the allow entry only covers Read. Writes are blocked until the PO narrows the rule.
+- **T00 — shadcn template:** current shadcn (base-nova, Base UI) generates `cn` as a re-export from an npm package literally named `cn`. Replaced with standard `clsx` + `tailwind-merge` in `src/lib/utils.ts` of both apps; do not re-introduce.
+- **T00 — versions:** Next 16 + React 19 + Tailwind 4 (CSS-first config, no `tailwind.config`; tokens live in `globals.css` `@theme inline`). `create-next-app` also writes `AGENTS.md` into each app (Next's own agent hints: read `node_modules/next/dist/docs/` for Next 16 specifics).
+- **T00 — Prisma:** pinned to v6 (v7 dropped the classic Mongo setup). npm blocked install scripts, so run `npx prisma generate` after `npm i`.
+- **T00 — tests:** `mongodb-memory-server` gives a real replica set for vitest (global setup); `fileParallelism: false` because suites share one DB.
+- **T00 — shadcn tokens:** shadcn's `--accent` is a neutral hover tint; the brand saffron is a separate `--saffron` token (design.md's "accent" = `--saffron`). `@types/node` must be ≥22 for vitest 5 peers.
