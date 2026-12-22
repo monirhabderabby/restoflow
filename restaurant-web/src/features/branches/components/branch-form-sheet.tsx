@@ -1,12 +1,12 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import { FormField } from '@/components/shared/form-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { ApiError } from '@/lib/api-client';
 import type { Branch } from '../api';
@@ -90,7 +90,7 @@ function BranchForm({ branch, onDone }: { branch: Branch | null; onDone: () => v
   const name = register('name');
   return (
     <form onSubmit={onSubmit} className="flex flex-1 flex-col gap-4 px-4" noValidate>
-      <Field id="name" label="Branch name" error={errors.name?.message}>
+      <FormField id="name" label="Branch name" error={errors.name?.message}>
         <Input
           id="name"
           {...name}
@@ -100,14 +100,14 @@ function BranchForm({ branch, onDone }: { branch: Branch | null; onDone: () => v
           }}
           aria-invalid={!!errors.name}
         />
-      </Field>
-      <Field id="address" label="Address" error={errors.address?.message}>
+      </FormField>
+      <FormField id="address" label="Address" error={errors.address?.message}>
         <Input id="address" {...register('address')} aria-invalid={!!errors.address} />
-      </Field>
-      <Field id="phone" label="Phone" optional error={errors.phone?.message}>
+      </FormField>
+      <FormField id="phone" label="Phone" optional error={errors.phone?.message}>
         <Input id="phone" type="tel" inputMode="tel" {...register('phone')} aria-invalid={!!errors.phone} />
-      </Field>
-      <Field
+      </FormField>
+      <FormField
         id="receiptPrefix"
         label="Receipt prefix"
         error={errors.receiptPrefix?.message}
@@ -126,7 +126,7 @@ function BranchForm({ branch, onDone }: { branch: Branch | null; onDone: () => v
           {...register('receiptPrefix', { onChange: () => setPrefixTouched(true) })}
           aria-invalid={!!errors.receiptPrefix}
         />
-      </Field>
+      </FormField>
       <SheetFooter className="mt-auto px-0">
         <Button type="submit" className="h-10 w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create branch'}
@@ -136,33 +136,3 @@ function BranchForm({ branch, onDone }: { branch: Branch | null; onDone: () => v
   );
 }
 
-function Field({
-  id,
-  label,
-  optional,
-  help,
-  error,
-  children,
-}: {
-  id: string;
-  label: string;
-  optional?: boolean;
-  help?: string;
-  error?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>
-        {label} {optional && <span className="text-ink-faint">(optional)</span>}
-      </Label>
-      {children}
-      {help && !error && <p className="text-xs text-ink-muted">{help}</p>}
-      {error && (
-        <p role="alert" className="text-xs text-chili">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}

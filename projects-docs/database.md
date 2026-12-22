@@ -45,11 +45,11 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   tenant       Tenant?  @relation(fields: [tenantId], references: [id])
-  staff        StaffProfile?
+  staff        StaffProfile[]                 // at most one (COUNTER only); see StaffProfile.userId (T05)
   @@index([tenantId, role])
 }
 
-// Implemented in T04 without the staff/tables/orders/bookings back-relations; each later task adds its own.
+// Implemented in T04 without the staff/tables/orders/bookings back-relations; each later task adds its own (`staff` added in T05).
 model Branch {
   id            String       @id @default(auto()) @map("_id") @db.ObjectId
   tenantId      String       @db.ObjectId
@@ -82,7 +82,7 @@ model StaffProfile {
   notes       String?
   avatarUrl   String?
   isActive    Boolean   @default(true)
-  userId      String?   @unique @db.ObjectId   // set only for COUNTER
+  userId      String?   @db.ObjectId           // set only for COUNTER. NOT @unique: Mongo unique indexes treat every null as equal (would allow one GENERAL in the whole DB) — T05
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   tenant      Tenant    @relation(fields: [tenantId], references: [id])
@@ -90,6 +90,7 @@ model StaffProfile {
   user        User?     @relation(fields: [userId], references: [id])
   transfers   StaffTransfer[]
   @@index([tenantId, branchId])
+  @@index([userId])
 }
 
 model StaffTransfer {
@@ -203,7 +204,9 @@ model Booking {
 
 | Rule | Where |
 | --- | --- |
-| `COUNTER` staff ⇔ has `userId`; `GENERAL` ⇒ `userId = null` | staff.service |
+| `COUNTER` staff ⇔ has `userId`; `GENERAL` ⇒ `userId = null`; one profile per COUNTER user (User + profile created in one transaction; no unique index, see above) | staff.service |
+| `StaffProfile.type` immutable; branch changes only via transfer (conditional update + `StaffTransfer` row in one transaction) | staff.service |
+| COUNTER usable only with an active profile in its own tenant (login 401, requests 403); deactivation flips `User.isActive` and profile together | auth.service / staff.service |
 | `User.tenantId` null ⇔ role `SUPER_ADMIN` | auth/tenants.service |
 | One initial ADMIN per tenant via super-admin endpoint; more ADMINs not in scope | tenants.service |
 | `sum(payments.amount) + advanceCredit == total`, each amount > 0, ≥1 payment unless total−credit = 0 | orders.service |

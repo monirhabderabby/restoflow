@@ -12,6 +12,7 @@ const gulshan = {
   status: 'ACTIVE',
   archivedAt: null,
   createdAt: '2026-12-15T00:00:00Z',
+  staffCount: 3,
 };
 const banani = { ...gulshan, id: 'b2', name: 'Banani', receiptPrefix: 'BAN', status: 'ARCHIVED', archivedAt: '2026-12-15T01:00:00Z' };
 
@@ -45,6 +46,14 @@ describe('BranchesView', () => {
     expect(within(table).getByText('Gulshan')).toBeInTheDocument();
     expect(within(table).getByText('Archived')).toBeInTheDocument();
     expect(within(table).getByText('Active')).toBeInTheDocument();
+  });
+
+  it('shows the active staff count, linking to the staff page filtered by branch', async () => {
+    mockApi(() => ({ status: 200, body: { data: [gulshan] } }));
+    renderView();
+    const table = await screen.findByRole('table');
+    const link = within(table).getByRole('link', { name: '3 active staff at Gulshan' });
+    expect(link).toHaveAttribute('href', '/admin/staff?branchId=b1');
   });
 
   it('shows the empty state with a primary action', async () => {

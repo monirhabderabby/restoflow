@@ -12,6 +12,8 @@ export type Branch = {
   status: BranchStatus;
   archivedAt: string | null;
   createdAt: string;
+  /** Active staff currently assigned here. */
+  staffCount: number;
 };
 
 export type CreateBranchBody = { name: string; address: string; phone?: string; receiptPrefix: string };

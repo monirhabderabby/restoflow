@@ -14,8 +14,17 @@ export class ApiError extends Error {
   }
 }
 
-/** Typed fetch wrapper: cookie auth + X-Tenant-Id, error envelope -> ApiError. Success envelope `{data}` is unwrapped. */
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+export type PageMeta = { page: number; pageSize: number; total: number };
+export type Page<T> = { data: T; meta: PageMeta };
+
+type Envelope<T> = {
+  data?: T;
+  meta?: PageMeta;
+  error?: { code: string; message: string; details?: ApiErrorDetail[] };
+};
+
+/** Cookie auth + X-Tenant-Id; the error envelope becomes an ApiError. */
+async function request<T>(path: string, init: RequestInit): Promise<Envelope<T>> {
   const res = await fetch(`${env.NEXT_PUBLIC_API_URL}/api/v1${path}`, {
     ...init,
     credentials: 'include',
@@ -25,10 +34,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init.headers,
     },
   });
-  const body = (await res.json().catch(() => null)) as {
-    data?: T;
-    error?: { code: string; message: string; details?: ApiErrorDetail[] };
-  } | null;
+  const body = (await res.json().catch(() => null)) as Envelope<T> | null;
   if (!res.ok || !body || body.error) {
     throw new ApiError(
       res.status,
@@ -37,5 +43,16 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       body?.error?.details,
     );
   }
-  return body.data as T;
+  return body;
+}
+
+/** Typed fetch wrapper; the success envelope `{data}` is unwrapped. */
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await request<T>(path, init)).data as T;
+}
+
+/** For paged lists: keeps `meta` next to `data`. */
+export async function apiPage<T>(path: string, init: RequestInit = {}): Promise<Page<T>> {
+  const body = await request<T>(path, init);
+  return { data: body.data as T, meta: body.meta ?? { page: 1, pageSize: 0, total: 0 } };
 }

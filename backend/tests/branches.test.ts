@@ -20,8 +20,12 @@ afterAll(async () => {
 
 type Session = { headers: Record<string, string>; tenantId: string };
 
-async function sessionFor(role: 'ADMIN' | 'COUNTER', tenantId: string): Promise<Session> {
-  const user = await makeUser(role, { tenantId });
+async function sessionFor(
+  role: 'ADMIN' | 'COUNTER',
+  tenantId: string,
+  branchId?: string,
+): Promise<Session> {
+  const user = await makeUser(role, { tenantId, branchId });
   const res = await request(app)
     .post('/api/v1/auth/login')
     .set('X-Tenant-Id', tenantId)
@@ -137,13 +141,33 @@ describe('GET /branches', () => {
     expect((await request(app).get(`${B}?foo=1`).set(s.headers)).status).toBe(422);
   });
 
-  it('counter without an assigned branch sees an empty list (branch comes from T05 profile)', async () => {
+  it('counter of branch X (HTTP): GET /branches = [X], 200 on X, 403 on Y (carried from T04)', async () => {
     const t = await makeTenant();
-    await makeBranch(t.id);
-    const counter = await sessionFor('COUNTER', t.id);
-    const res = await request(app).get(B).set(counter.headers);
-    expect(res.status).toBe(200);
-    expect(res.body.data).toEqual([]);
+    const x = await makeBranch(t.id);
+    const y = await makeBranch(t.id);
+    const counter = await sessionFor('COUNTER', t.id, x.id);
+    const list = await request(app).get(B).set(counter.headers);
+    expect(list.status).toBe(200);
+    expect(list.body.data.map((b: { id: string }) => b.id)).toEqual([x.id]);
+    expect((await request(app).get(`${B}/${x.id}`).set(counter.headers)).status).toBe(200);
+    expect((await request(app).get(`${B}/${y.id}`).set(counter.headers)).status).toBe(403);
+  });
+
+  it('staffCount counts active staff of each branch', async () => {
+    const s = await adminSession();
+    const b = await makeBranch(s.tenantId);
+    const empty = await makeBranch(s.tenantId);
+    for (const isActive of [true, true, false]) {
+      await prisma.staffProfile.create({
+        data: { tenantId: s.tenantId, branchId: b.id, type: 'GENERAL', name: 'Cook', isActive },
+      });
+    }
+    const res = await request(app).get(B).set(s.headers);
+    const count = (id: string) =>
+      res.body.data.find((r: { id: string }) => r.id === id)?.staffCount as number;
+    expect(count(b.id)).toBe(2);
+    expect(count(empty.id)).toBe(0);
+    expect((await request(app).get(`${B}/${b.id}`).set(s.headers)).body.data.staffCount).toBe(2);
   });
 
   it('401 without a session', async () => {
@@ -274,7 +298,6 @@ describe('archive / unarchive', () => {
 });
 
 describe('branch scope for COUNTER (service level, real DB)', () => {
-  // COUNTER -> branch derivation from StaffProfile lands in T05; here ctx carries the branch.
   it('counter of branch X reads X, gets 403 on Y, 404 on other tenant; list = [X]', async () => {
     const t = await makeTenant();
     const x = await makeBranch(t.id);

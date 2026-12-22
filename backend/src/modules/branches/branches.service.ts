@@ -20,9 +20,11 @@ export type BranchDto = {
   status: BranchStatus;
   archivedAt: Date | null;
   createdAt: Date;
+  /** Active staff currently assigned to the branch (T05). */
+  staffCount: number;
 };
 
-const toDto = (b: Branch): BranchDto => ({
+const toDto = (b: Branch, staffCount: number): BranchDto => ({
   id: b.id,
   name: b.name,
   address: b.address,
@@ -31,7 +33,29 @@ const toDto = (b: Branch): BranchDto => ({
   status: b.status,
   archivedAt: b.archivedAt,
   createdAt: b.createdAt,
+  staffCount,
 });
+
+async function activeStaffCounts(branchIds: string[]): Promise<Map<string, number>> {
+  if (branchIds.length === 0) return new Map();
+  const groups = await prisma.staffProfile.groupBy({
+    by: ['branchId'],
+    where: { branchId: { in: branchIds }, isActive: true },
+    _count: { _all: true },
+  });
+  return new Map(groups.map((g) => [g.branchId, g._count._all]));
+}
+
+async function withCounts(rows: Branch[]): Promise<BranchDto[]> {
+  const counts = await activeStaffCounts(rows.map((b) => b.id));
+  return rows.map((b) => toDto(b, counts.get(b.id) ?? 0));
+}
+
+async function withCount(b: Branch): Promise<BranchDto> {
+  const [dto] = await withCounts([b]);
+  // withCounts maps 1:1, so the first element always exists.
+  return dto ?? toDto(b, 0);
+}
 
 /** Used by order/booking creation (T07/T09): archived branches accept no new activity. */
 export function assertBranchActive(branch: Pick<Branch, 'status'>): void {
@@ -58,17 +82,17 @@ export async function listBranches(
   if (ctx.role === 'COUNTER') {
     if (!ctx.branchId) return [];
     const own = await prisma.branch.findFirst({ where: { id: ctx.branchId, tenantId, status } });
-    return own ? [toDto(own)] : [];
+    return own ? withCounts([own]) : [];
   }
   const rows = await prisma.branch.findMany({
     where: { tenantId, status },
     orderBy: [{ status: 'asc' }, { name: 'asc' }],
   });
-  return rows.map(toDto);
+  return withCounts(rows);
 }
 
 export async function getBranch(ctx: RequestContext, id: string): Promise<BranchDto> {
-  return toDto(await loadAccessible(ctx, id));
+  return withCount(await loadAccessible(ctx, id));
 }
 
 /** Case-insensitive duplicate check gives a friendly 409; the unique index is the real guarantee. */
@@ -109,7 +133,7 @@ export async function createBranch(
   });
   if (prefixTaken) throw prefixConflict();
   try {
-    return toDto(await prisma.branch.create({ data: { ...input, tenantId } }));
+    return toDto(await prisma.branch.create({ data: { ...input, tenantId } }), 0);
   } catch (e) {
     throw uniqueConflict(e) ?? e;
   }
@@ -123,7 +147,7 @@ export async function updateBranch(
   const branch = await loadAccessible(ctx, id);
   if (input.name !== undefined) await assertNameFree(branch.tenantId, input.name, id);
   try {
-    return toDto(await prisma.branch.update({ where: { id }, data: input }));
+    return withCount(await prisma.branch.update({ where: { id }, data: input }));
   } catch (e) {
     throw uniqueConflict(e) ?? e;
   }
@@ -137,10 +161,10 @@ export async function setBranchArchived(
 ): Promise<BranchDto> {
   const branch = await loadAccessible(ctx, id);
   const target: BranchStatus = archived ? 'ARCHIVED' : 'ACTIVE';
-  if (branch.status === target) return toDto(branch);
+  if (branch.status === target) return withCount(branch);
   const updated = await prisma.branch.update({
     where: { id },
     data: { status: target, archivedAt: archived ? new Date() : null },
   });
-  return toDto(updated);
+  return withCount(updated);
 }

@@ -8,6 +8,8 @@ let cachedHash: string | undefined;
 const hash = async (): Promise<string> => (cachedHash ??= await hashPassword(PASSWORD));
 
 export async function resetDb(): Promise<void> {
+  await prisma.staffTransfer.deleteMany();
+  await prisma.staffProfile.deleteMany();
   await prisma.branch.deleteMany();
   await prisma.user.deleteMany();
   await prisma.tenant.deleteMany();
@@ -27,12 +29,16 @@ export async function makeTenant(overrides: Partial<Tenant> = {}): Promise<Tenan
   });
 }
 
+/**
+ * A COUNTER only works with an active StaffProfile (T05), so one is created alongside it:
+ * in `branchId` when given, otherwise in a fresh branch of the tenant.
+ */
 export async function makeUser(
   role: Role,
-  opts: { tenantId?: string | null; email?: string; isActive?: boolean } = {},
+  opts: { tenantId?: string | null; email?: string; isActive?: boolean; branchId?: string } = {},
 ): Promise<User> {
   counter += 1;
-  return prisma.user.create({
+  const user = await prisma.user.create({
     data: {
       role,
       tenantId: role === 'SUPER_ADMIN' ? null : (opts.tenantId ?? null),
@@ -41,6 +47,20 @@ export async function makeUser(
       isActive: opts.isActive ?? true,
     },
   });
+  if (role === 'COUNTER' && user.tenantId) {
+    const branchId = opts.branchId ?? (await makeBranch(user.tenantId)).id;
+    await prisma.staffProfile.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        type: 'COUNTER',
+        name: `Counter ${counter}`,
+        userId: user.id,
+        isActive: user.isActive,
+      },
+    });
+  }
+  return user;
 }
 
 export async function makeBranch(

@@ -49,47 +49,89 @@ enum BookingFeeType {
 }
 
 model Tenant {
-  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  id         String         @id @default(auto()) @map("_id") @db.ObjectId
   name       String
-  subdomain  String   @unique
+  subdomain  String         @unique
   logoUrl    String
   hqAddress  String
   slogan     String?
-  cutoffHour Int      @default(4) // business-day cutoff hour, 0-23 (Asia/Dhaka)
-  isActive   Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  cutoffHour Int            @default(4) // business-day cutoff hour, 0-23 (Asia/Dhaka)
+  isActive   Boolean        @default(true)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
   users      User[]
   branches   Branch[]
+  staff      StaffProfile[]
 }
 
 model User {
-  id           String   @id @default(auto()) @map("_id") @db.ObjectId
-  tenantId     String?  @db.ObjectId // null only for SUPER_ADMIN
+  id           String         @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId     String?        @db.ObjectId // null only for SUPER_ADMIN
   role         Role
-  email        String   @unique // stored lower-case
+  email        String         @unique // stored lower-case
   passwordHash String
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  tenant       Tenant?  @relation(fields: [tenantId], references: [id])
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  tenant       Tenant?        @relation(fields: [tenantId], references: [id])
+  // One profile per COUNTER user, enforced by staff.service (see StaffProfile.userId).
+  staff        StaffProfile[]
 
   @@index([tenantId, role])
 }
 
 model Branch {
-  id            String       @id @default(auto()) @map("_id") @db.ObjectId
-  tenantId      String       @db.ObjectId
+  id            String         @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String         @db.ObjectId
   name          String
   address       String
   phone         String?
   receiptPrefix String // e.g. "GUL"; immutable (never in PATCH)
-  status        BranchStatus @default(ACTIVE)
+  status        BranchStatus   @default(ACTIVE)
   archivedAt    DateTime?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  tenant        Tenant       @relation(fields: [tenantId], references: [id])
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  staff         StaffProfile[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, receiptPrefix])
+}
+
+model StaffProfile {
+  id          String          @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String          @db.ObjectId
+  branchId    String          @db.ObjectId // CURRENT branch; history lives in StaffTransfer
+  type        StaffType // immutable after creation
+  name        String
+  phone       String?
+  homeAddress String?
+  designation String? // waiter / chef / cleaner / cashier ...
+  notes       String?
+  avatarUrl   String?
+  isActive    Boolean         @default(true)
+  // Set only for COUNTER; GENERAL never has a login. Not @unique: Mongo unique indexes treat
+  // every null as the same value, which would allow only one GENERAL staff member overall.
+  userId      String?         @db.ObjectId
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  tenant      Tenant          @relation(fields: [tenantId], references: [id])
+  branch      Branch          @relation(fields: [branchId], references: [id])
+  user        User?           @relation(fields: [userId], references: [id])
+  transfers   StaffTransfer[]
+
+  @@index([tenantId, branchId])
+  @@index([userId])
+}
+
+model StaffTransfer {
+  id           String       @id @default(auto()) @map("_id") @db.ObjectId
+  staffId      String       @db.ObjectId
+  fromBranchId String       @db.ObjectId
+  toBranchId   String       @db.ObjectId
+  byUserId     String       @db.ObjectId
+  at           DateTime     @default(now())
+  staff        StaffProfile @relation(fields: [staffId], references: [id])
+
+  @@index([staffId])
 }

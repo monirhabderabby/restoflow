@@ -13,7 +13,7 @@
 | [T02](T02-super-admin-tenants.md) | Super Admin: tenants, initial admin, logo upload | T01 | DONE (manual upload check pending keys) |
 | [T03](T03-restaurant-web-boot-and-login.md) | restaurant-web: tenant branding boot, login, shell | T01, T02 (needs a tenant) | DONE (`.env.example` deferred) |
 | [T04](T04-branches.md) | Branches with archive | T03 | DONE |
-| [T05](T05-staff-and-avatars.md) | Staff & profiles, transfer, avatar upload | T04 | NOT STARTED |
+| [T05](T05-staff-and-avatars.md) | Staff & profiles, transfer, avatar upload | T04 | DONE (avatar upload pending EdgeStore keys) |
 | [T06](T06-menu-and-tables.md) | Menu items & dining tables | T04 | NOT STARTED |
 | [T07](T07-pos-backend.md) | POS backend: orders, receipts, void/refund | T05, T06 | NOT STARTED |
 | [T08](T08-pos-ui-and-receipt.md) | POS UI & printable receipt | T07 | NOT STARTED |
