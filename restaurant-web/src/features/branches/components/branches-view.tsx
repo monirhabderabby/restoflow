@@ -1,10 +1,12 @@
 'use client';
 
 import { ArchiveIcon, ArchiveRestoreIcon, BuildingIcon, PencilIcon, PlusIcon } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { EmptyState } from '@/components/shared/empty-state';
 import { ErrorCard } from '@/components/shared/error-card';
 import { PageHeader } from '@/components/shared/page-header';
+import { SegmentedControl } from '@/components/shared/segmented-control';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -48,23 +50,7 @@ export function BranchesView() {
         }
       />
 
-      <div role="radiogroup" aria-label="Filter by status" className="mb-4 inline-flex rounded-[10px] border bg-surface-sunken p-1">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            role="radio"
-            aria-checked={status === f.value}
-            onClick={() => setStatus(f.value)}
-            className={cn(
-              'rounded-md px-3 py-1 text-sm font-medium text-ink-muted transition-colors focus-visible:outline-2 focus-visible:outline-saffron',
-              status === f.value && 'bg-card text-foreground shadow-xs',
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl label="Filter by status" options={FILTERS} value={status} onChange={setStatus} className="mb-4" />
 
       {query.isPending ? (
         <LoadingRows />
@@ -160,8 +146,10 @@ function BranchList({
                 <td className="px-4 py-3">
                   <BranchStatusBadge status={b.status} />
                 </td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-faint" title="Staff are managed on the Staff page">
-                  —
+                <td className="px-4 py-3 text-right font-mono tabular-nums">
+                  <Link href={`/admin/staff?branchId=${b.id}`} className="hover:underline" aria-label={`${b.staffCount} active staff at ${b.name}`}>
+                    {b.staffCount}
+                  </Link>
                 </td>
                 <td className="px-2 py-2">
                   <RowActions branch={b} onEdit={() => onEdit(b)} onToggle={() => onToggle(b)} />
@@ -179,7 +167,9 @@ function BranchList({
               <div>
                 <p className="font-medium">{b.name}</p>
                 <p className="text-sm text-ink-muted">{b.address}</p>
-                <p className="mt-1 font-mono text-xs tabular-nums text-ink-muted">Prefix {b.receiptPrefix}</p>
+                <p className="mt-1 font-mono text-xs tabular-nums text-ink-muted">
+                  Prefix {b.receiptPrefix} · {b.staffCount} staff
+                </p>
               </div>
               <BranchStatusBadge status={b.status} />
             </div>

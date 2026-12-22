@@ -22,5 +22,5 @@ export async function me(req: Request, res: Response): Promise<void> {
   const ctx = getCtx(req);
   const user = await prisma.user.findUnique({ where: { id: ctx.userId } });
   if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
-  res.json({ data: { user: await service.toUserDto(user) } });
+  res.json({ data: { user: service.toUserDto(user, await service.resolveStaffLink(user)) } });
 }

@@ -7,7 +7,11 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 - 2026-12-15 — Repo at start contained only empty `backend/`, `restaurant-web/`, `super-admin/`, `projects-docs/` and `master-prompt.md`. `CLAUDE.md`, `.claude/`, and the files inside `projects-docs/` did **not** exist despite the brief; all created in the planning phase.
 - 2026-12-15 — `restoflow-final.md` was not on disk; it was saved verbatim from the planning-session attachment to [restoflow-final.md](restoflow-final.md) and mapped in [traceability.md](traceability.md). If the PO has a newer original, replace it and diff against traceability.
 - 2026-12-15 — Spec paths `apps/super-admin`, `apps/restaurant-web`, `services/api` are superseded by the mandatory root layout: `super-admin/`, `restaurant-web/`, `backend/`. Everything else in the spec is unchanged.
-- Not a git repository yet. `git init` is a user decision; a root `.gitignore` exists.
+- ~~Not a git repository yet.~~ Now a git repo (GitHub, `main`; T00–T04 merged via PR #1 on 2026-12-15).
+
+- 2026-12-22 (T05) — Pre-existing dev warning on **every** restaurant-web route (incl. `/login`): `Route "/…": Next.js encountered uncached data in generateMetadata()` from the root layout's branding metadata (T03). Pages still render (200); shows as an "Issue" in the Next dev overlay. Not T05 scope — worth fixing before T11 (e.g. make `generateMetadata` use the cached `loadBranding` path or move it inside a Suspense-safe boundary).
+- 2026-12-22 (T05) — **Reset password does not end open sessions**: JWTs carry no version, so a token issued before the reset stays valid until it expires (`JWT_EXPIRES_IN`, 12 h). Deactivation *does* end them (user row checked per request). If the PO wants reset-to-logout, add a `tokenVersion` on `User` (small change, T11 candidate).
+- 2026-12-22 (T05) — Emails are global (A-03), so `POST /staff` with an email used in another tenant returns 409: an ADMIN can learn that an email exists somewhere on the platform. Accepted consequence of A-03; message is generic.
 
 ## Assumptions (A-xx) — adopted by the architect, reversible; none change approved behaviour
 
@@ -34,6 +38,15 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 - Money formatting: use `Intl.NumberFormat('en-BD')` with manual `৳` prefix for consistent output.
 
 ## Lessons learned
+
+- **T05 — Mongo + `@unique` on an optional field:** a unique index treats every `null`/missing value as equal, so `StaffProfile.userId String? @unique` allowed exactly one GENERAL (userId null) in the whole database. Prisma can't declare sparse/partial indexes on Mongo → use a plain `@@index` and enforce 1:1 in the service (create both in one transaction). Check every future optional unique field (none planned).
+- **T05 — `makeUser('COUNTER')` creates a StaffProfile** (in `branchId` or a fresh branch) because a COUNTER without an active profile can no longer log in. Tests needing a profile-less counter must create the `User` directly.
+- **T05 — EdgeStore provider scope:** `EdgeStoreProvider` calls `/api/edgestore/init` on mount; without keys that is a 500 + unhandled rejection in the dev overlay. Mount it only on pages that upload (restaurant-web: Staff page), not in a layout.
+- **T05 — restaurant-web EdgeStore auth:** the route handler's `createContext` must forward the cookie **and** `X-Tenant-Id` to `/auth/me` (every non-SA request needs the tenant header), then require `role === 'ADMIN'`.
+- **T05 — browser checks on this Mac:** no Playwright browsers are installed, but Google Chrome is. `npm i playwright-core` in a scratch folder (not the repo) + `chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' })` drives real UI flows. T11 can use the same until Playwright is added to a package.
+- **T05 — `/security-review` skill** diffs against `origin/HEAD`, which this clone doesn't have, and only sees committed work; run `git remote set-head origin -a` and review after committing, or review the diff by hand (done for T05).
+- **T05 — react-hook-form + React Compiler:** `watch()` triggers `react-hooks/incompatible-library`; use `useWatch({ control, name })`.
+- **T05 — Mongo `groupBy`** works with Prisma 6 (`staffProfile.groupBy({ by: ['branchId'], _count: { _all: true } })`), used for Branch `staffCount`.
 
 - **super-admin port (2026-12-15):** `npm run dev|start` go through `super-admin/scripts/run-next.mjs`: 3000 if free, else 3001, else exit with a message; `PORT` overrides. Plain `next dev` would walk on to 3002+ and `next start` never falls back. Locally restaurant-web often holds 3000, so keep both `http://localhost:3000` and `:3001` in the API's `CORS_ORIGINS`.
 

@@ -2,8 +2,8 @@
 
 Central navigation and status. Read this first after `CLAUDE.md`.
 
-**Phase:** Planning complete · T00–T04 done; T05 / T06 next (independent).
-**Last updated:** 2026-12-15
+**Phase:** Delivery · T00–T05 done; T06 next (T07 needs T05 + T06).
+**Last updated:** 2026-12-22
 
 ## What Restoflow is
 Multi-tenant restaurant management SaaS: Super Admin provisions restaurants; each restaurant runs its own `restaurant-web` deployment (tenant chosen by env) for Admin (branches, staff, menu, finance) and Counter staff (POS, receipts, void/refund, table bookings).
@@ -33,7 +33,7 @@ Multi-tenant restaurant management SaaS: Super Admin provisions restaurants; eac
 | [T02](delivery/T02-super-admin-tenants.md) | Super Admin tenants + initial admin | DONE (manual upload check pending keys) |
 | [T03](delivery/T03-restaurant-web-boot-and-login.md) | restaurant-web branding boot, login, shell | DONE (`.env.example` deferred) |
 | [T04](delivery/T04-branches.md) | Branches with archive | DONE |
-| [T05](delivery/T05-staff-and-avatars.md) | Staff, profiles, transfer, avatars | NOT STARTED |
+| [T05](delivery/T05-staff-and-avatars.md) | Staff, profiles, transfer, avatars | DONE (avatar upload pending EdgeStore keys) |
 | [T06](delivery/T06-menu-and-tables.md) | Menu & dining tables | NOT STARTED |
 | [T07](delivery/T07-pos-backend.md) | POS backend | NOT STARTED |
 | [T08](delivery/T08-pos-ui-and-receipt.md) | POS UI & receipt | NOT STARTED |

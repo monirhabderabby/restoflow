@@ -3,7 +3,7 @@ import { COOKIE_NAME } from '../modules/auth/auth.cookie.js';
 import { AppError } from '../lib/errors.js';
 import { verifyToken } from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
-import { resolveBranchId } from '../modules/auth/auth.service.js';
+import { resolveStaffLink } from '../modules/auth/auth.service.js';
 
 export const TENANT_HEADER = 'x-tenant-id';
 
@@ -36,13 +36,16 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     }
   }
 
-  const branchId = await resolveBranchId(user);
+  const staff = await resolveStaffLink(user);
+  if (user.role === 'COUNTER' && !staff) {
+    throw new AppError(403, 'FORBIDDEN', 'No active staff profile');
+  }
   req.ctx = {
     userId: user.id,
     role: user.role,
     email: user.email,
     tenantId: user.tenantId,
-    branchId,
+    branchId: staff?.branchId ?? null,
   };
   next();
 };
