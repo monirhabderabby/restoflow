@@ -2,7 +2,7 @@
 
 Central navigation and status. Read this first after `CLAUDE.md`.
 
-**Phase:** Delivery · T00–T05 done; T06 next (T07 needs T05 + T06).
+**Phase:** Delivery · T00–T06 done; T07 next (POS backend; T09 bookings can also start).
 **Last updated:** 2026-12-22
 
 ## What Restoflow is
@@ -28,13 +28,13 @@ Multi-tenant restaurant management SaaS: Super Admin provisions restaurants; eac
 
 | Task | Title | Status |
 | --- | --- | --- |
-| [T00](delivery/T00-foundation.md) | Project foundation & tooling | DONE (`.env.example` ×3 deferred) |
+| [T00](delivery/T00-foundation.md) | Project foundation & tooling | DONE (`.env.example` ×3 added in T05) |
 | [T01](delivery/T01-auth-and-guards.md) | Backend core, auth & role guards | DONE |
 | [T02](delivery/T02-super-admin-tenants.md) | Super Admin tenants + initial admin | DONE (manual upload check pending keys) |
-| [T03](delivery/T03-restaurant-web-boot-and-login.md) | restaurant-web branding boot, login, shell | DONE (`.env.example` deferred) |
+| [T03](delivery/T03-restaurant-web-boot-and-login.md) | restaurant-web branding boot, login, shell | DONE (`.env.example` added in T05) |
 | [T04](delivery/T04-branches.md) | Branches with archive | DONE |
-| [T05](delivery/T05-staff-and-avatars.md) | Staff, profiles, transfer, avatars | DONE (avatar upload pending EdgeStore keys) |
-| [T06](delivery/T06-menu-and-tables.md) | Menu & dining tables | NOT STARTED |
+| [T05](delivery/T05-staff-and-avatars.md) | Staff, profiles, transfer, avatars | DONE |
+| [T06](delivery/T06-menu-and-tables.md) | Menu & dining tables | DONE |
 | [T07](delivery/T07-pos-backend.md) | POS backend | NOT STARTED |
 | [T08](delivery/T08-pos-ui-and-receipt.md) | POS UI & receipt | NOT STARTED |
 | [T09](delivery/T09-bookings.md) | Bookings | NOT STARTED |

@@ -23,17 +23,17 @@ Every requirement in `restoflow-final.md` gets an ID, an implementing task, and 
 | R-BR-2 | Archive instead of delete; archived blocks orders/bookings; still in historical reports (§4.2) | T04 (archive), T07/T09 (block), T10 (reports) | Tests in each — archive part verified T04: `branches.test.ts` ("archive / unarchive", "assertBranchActive"); blocking T07/T09; reports T10 |
 | R-ST-1 | Create COUNTER/GENERAL staff in a branch (§4.3) | T05 | API — verified T05: `staff.test.ts` "POST /staff" suite (+ archived 409, other tenant 404), `staff-view.test.tsx`, live run |
 | R-ST-2 | COUNTER needs credentials; GENERAL none (§4.3) | T05 | API — verified T05: `staff.test.ts` 422 matrix, "created COUNTER logs in", `schemas.test.ts` |
-| R-ST-3 | Profile: avatar, name, phone, address, notes/designation (§4.3) | T05 | API + UI — verified T05: `staff.test.ts` "patch: edits profile fields…", avatar URL allowlist; UI sheet + drawer (live run). Real avatar upload pending EdgeStore keys |
+| R-ST-3 | Profile: avatar, name, phone, address, notes/designation (§4.3) | T05 | API + UI — verified T05: `staff.test.ts` "patch: edits profile fields…", avatar URL allowlist; UI sheet + drawer (live run), real avatar upload verified (T05 addendum) |
 | R-ST-4 | Transfer must not rewrite past orders (§4.3) | T05 (transfer), T07 (snapshots) | Test: transfer then fetch old order — transfer part verified T05: `staff.test.ts` "moves a COUNTER…" (history row, branch derived per request); order part T07 |
-| R-MN-1 | Menu CRUD + `isActive` toggle: name, category, base price (§4.4) | T06 | API + UI |
-| R-MN-2 | POS only selects active items (§4.4) | T06 (filter), T07 (enforce) | `ITEM_INACTIVE` test |
+| R-MN-1 | Menu CRUD + `isActive` toggle: name, category, base price (§4.4) | T06 | API + UI — verified T06: `menu.test.ts` (create/validation/409/PATCH, 403/404/401), `menu-view.test.tsx`, `money.test.ts`, live run (T06 log) |
+| R-MN-2 | POS only selects active items (§4.4) | T06 (filter), T07 (enforce) | `ITEM_INACTIVE` test — filter verified T06: `menu.test.ts` acceptance (counter list/categories exclude switched-off items), live run; enforcement pending T07 |
 | R-POS-1 | Pick items+qty, system computes subtotal and total (§4.5) | T07, T08 | API test; UI |
 | R-POS-2 | `customerPhone` optional (§4.5) | T07, T08 | Test with/without |
 | R-POS-3 | Split payments CASH/BKASH/NAGAD/CARD; sum = total (§4.5) | T07, T08 | `PAYMENT_MISMATCH` tests |
 | R-POS-4 | Snapshot item name+price on order (§4.5) | T07 | DC-3 test |
 | R-POS-5 | Unique sequential receipt no.; printable receipt (logo, name, HQ, branch, items, payments, timestamp) (§4.5) | T07 (number), T08 (view) | Concurrency test; print preview |
 | R-POS-6 | Never hard-delete; VOIDED/REFUNDED with required reason (§4.5); Admin refund anytime (Q-005) | T07, T08 (counter UI), T05-style Admin refund UI in T08 | Tests; no DELETE route |
-| R-TB-1 | Tables per branch: unique code, capacity; admin or counter setup (§4.6) | T06 | API |
+| R-TB-1 | Tables per branch: unique code, capacity; admin or counter setup (§4.6) | T06 | API — verified T06: `tables.test.ts` (same code in two branches, 409, counter own branch / 403, archived 409, tenant 404, no DELETE), `tables-view.test.tsx`, live run |
 | R-BK-1 | Phone bookings with start/end; default 90 min (§4.6) | T09 | API |
 | R-BK-2 | Block overlapping active bookings on same table → 409 (§4.6, DC-5) | T09 | Overlap + concurrency tests |
 | R-BK-3 | Optional fee, type `ADVANCE` (credited against final bill) vs `CHARGE` (§4.6) | T09 (record), T07 (credit), see Q-001 | Tests |
@@ -44,7 +44,7 @@ Every requirement in `restoflow-final.md` gets an ID, an implementing task, and 
 | R-FIN-4 | Payment-method totals (§4.7) | T10 | DC-4 |
 | R-FIN-5 | Voided/refunded counts+totals, excluded from paid sales (§4.7) | T10 | DC-6 |
 | R-FIN-6 | Booking fees split ADVANCE vs CHARGE (§4.7) | T10 | Fixture tests |
-| R-ES-1 | EdgeStore route handler at `app/api/edgestore/[...edgestore]/route.ts` (§5) | T02 (super-admin), T05 (restaurant-web) | Upload works — restaurant-web route built + ADMIN-gated (T05); real upload pending keys in both apps |
+| R-ES-1 | EdgeStore route handler at `app/api/edgestore/[...edgestore]/route.ts` (§5) | T02 (super-admin), T05 (restaurant-web) | Upload works — restaurant-web verified T05 with real keys (staff photo uploaded, stored, displayed; anonymous upload 401); super-admin logo upload still pending (T02) |
 | R-ES-2 | Buckets `tenantLogos`, `staffAvatars` (§5) | T02, T05 | Config review — `staffAvatars` (image ≤ 1 MB) in restaurant-web route (T05) |
 | R-ES-3 | Client uploads directly; only URL sent to Express (§5) | T02, T05 | Network inspection / API accepts URL only — staff: `staff.test.ts` rejects non-EdgeStore/http `avatarUrl` (T05) |
 

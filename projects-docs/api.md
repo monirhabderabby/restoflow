@@ -48,10 +48,12 @@ Staff DTO: `{id,type,name,phone,homeAddress,designation,notes,avatarUrl,isActive
 Auth effect: a COUNTER's `branchId` and `name` (in `ctx` and `/auth/me`) come from its active staff profile on every request, so transfer/deactivation apply immediately. COUNTER without an active profile: login → 401 `INVALID_CREDENTIALS`, existing token → 403.
 
 ### Menu
-`GET /menu-items?category&active` (AD all; CO active only — server forces `active=true` for CO) · `POST /menu-items` `{name,category,basePrice}` AD · `PATCH /menu-items/:id` AD · `POST /menu-items/:id/toggle` AD (or PATCH `{isActive}`) · `GET /menu-items/categories`.
+`GET /menu-items?category&active` (AD all; CO active only — server forces `active=true` for CO; unpaged, ordered category → name; `category` matches ignoring case) · `POST /menu-items` `{name,category,basePrice}` AD · `PATCH /menu-items/:id` `{name?,category?,basePrice?,isActive?}` AD — **on/off is this PATCH with `{isActive}`; there is no toggle endpoint** · `GET /menu-items/categories` (AD all; CO only categories with active items).
+Rules: `basePrice` integer poisha 0…100,000,000 (floats/negatives → 422); name 2–80, category 1–40, trimmed; same name in the same category ignoring case → 409 `details[{path:'name'}]`; a category typed in another case reuses the existing spelling.
 
 ### Tables
-`GET /branches/:branchId/tables` (AD; CO own) · `POST /branches/:branchId/tables` `{code,capacity}` (AD, CO own branch — "admin or counter setup") · `PATCH /tables/:id` `{code?,capacity?,isActive?}` · no DELETE. Duplicate code → 409.
+`GET /branches/:branchId/tables` (AD; CO own; natural order T2 < T10) · `POST /branches/:branchId/tables` `{code,capacity}` (AD, CO own branch — "admin or counter setup") · `PATCH /tables/:id` `{code?,capacity?,isActive?}` (same branch checks: other tenant 404, CO other branch 403) · no DELETE.
+Rules: code trimmed + upper-cased, `^[A-Z0-9][A-Z0-9 -]{0,11}$`; capacity integer 1–50; duplicate code in the branch → 409 `details[{path:'code'}]` (same code in another branch is fine); create on an archived branch → 409 `BRANCH_ARCHIVED` (listing/editing still allowed).
 
 ### Orders / POS (CO own branch only — spec §3 gives POS, receipts, void/refund to COUNTER)
 | | | |
