@@ -20,6 +20,7 @@ export const adminNav: NavItem[] = [
   { href: '/admin/branches', label: 'Branches', icon: BuildingIcon },
   { href: '/admin/staff', label: 'Staff', icon: UsersIcon },
   { href: '/admin/menu', label: 'Menu', icon: SoupIcon },
+  { href: '/admin/tables', label: 'Tables', icon: TableIcon },
   { href: '/admin/settings', label: 'Settings', icon: SettingsIcon },
 ];
 

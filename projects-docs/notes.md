@@ -38,6 +38,15 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 - Money formatting: use `Intl.NumberFormat('en-BD')` with manual `৳` prefix for consistent output.
 
 ## Lessons learned
+- **T06 — tables routes live under two prefixes** (`/branches/:branchId/tables`, `/tables/:id`), so the tables router is mounted at `/api/v1` just before the branches router. The branches router has no `/:id/tables` route and applies roles per route, so today the order makes no difference. It is deliberate: if `branchRoutes` ever gains a router-level `requireRole('ADMIN')`, tables mounted after it would answer COUNTER table requests with 403. Keep tables first.
+- **T06 — money input:** parse taka text as a string (`parseTaka`), never `Math.round(parseFloat(x) * 100)`; the form keeps the price as text and converts on submit, so react-hook-form/zod input and output types stay the same.
+- **T06 — `PageProps<'/new/route'>`** fails typecheck until Next regenerates route types: run `npx next typegen` (or `next dev`/`build`) after adding a page.
+- **T06 — Base UI Switch** exposes `data-checked`/`data-unchecked` (Tailwind `data-checked:`); a screenshot taken during the 150 ms colour transition can look "on" while `aria-checked=false`.
+- **T06 — test fixtures:** `tests/helpers/session.ts` (`tenantFixture`, `loginHeaders`, `superAdminHeaders`) replaces per-suite login boilerplate; reuse it in T07+.
+
+- **T05 — `.claude/settings.json` deny on `Edit(...)` did not stop the Write tool** creating `restaurant-web/.env.local` in the same session the rule was changed (settings may only load at session start, or `Edit` rules may not cover new files). Don't rely on the deny list alone to keep secrets away from Claude; re-check in a fresh session.
+- **T05 — EdgeStore `init` must finish before `request-upload`:** `init` sets the context cookie; an upload fired in the same instant the page loads gets 401. Humans never hit it; automated tests must wait for the `/api/edgestore/init` response first.
+- **T05 — app `.gitignore` files from create-next-app ignore `.env*`, including `.env.example`;** `!.env.example` added to both. Root `.gitignore` already had it.
 
 - **T05 — Mongo + `@unique` on an optional field:** a unique index treats every `null`/missing value as equal, so `StaffProfile.userId String? @unique` allowed exactly one GENERAL (userId null) in the whole database. Prisma can't declare sparse/partial indexes on Mongo → use a plain `@@index` and enforce 1:1 in the service (create both in one transaction). Check every future optional unique field (none planned).
 - **T05 — `makeUser('COUNTER')` creates a StaffProfile** (in `branchId` or a fresh branch) because a COUNTER without an active profile can no longer log in. Tests needing a profile-less counter must create the `User` directly.

@@ -109,20 +109,21 @@ model MenuItem {
   tenantId  String   @db.ObjectId
   name      String
   category  String
-  basePrice Int                                 // minor units, >= 0
+  basePrice Int                                 // minor units, 0..100,000,000
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   tenant    Tenant   @relation(fields: [tenantId], references: [id])
   @@index([tenantId, isActive, category])
 }
+// Name uniqueness per (tenant, category) is soft (service-level, case-insensitive, 409), not an index.
 // NOTE: orders reference menuItemId inside embedded OrderItem WITHOUT a relation,
 // so menu edits/deactivation can never touch order data.
 
 model DiningTable {
   id          String  @id @default(auto()) @map("_id") @db.ObjectId
   branchId    String  @db.ObjectId
-  code        String
+  code        String                            // trimmed + upper-cased ("t1" = "T1")
   capacity    Int
   isActive    Boolean @default(true)
   lockVersion Int     @default(0)               // bumped to serialise booking writes

@@ -1,6 +1,6 @@
-import { TableIcon } from 'lucide-react';
-import { PlaceholderPage } from '@/components/shared/placeholder-page';
+import { CounterTablesView } from '@/features/tables/components/tables-view';
 
+/** Setup list for the counter's own branch; the booking timeline arrives in T09. */
 export default function Page() {
-  return <PlaceholderPage title="Tables" icon={TableIcon} task="T09" />;
+  return <CounterTablesView />;
 }
