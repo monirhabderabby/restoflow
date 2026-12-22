@@ -95,6 +95,7 @@ model Branch {
   tenant        Tenant         @relation(fields: [tenantId], references: [id])
   staff         StaffProfile[]
   tables        DiningTable[]
+  orders        Order[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, receiptPrefix])
@@ -165,4 +166,54 @@ model DiningTable {
   branch      Branch   @relation(fields: [branchId], references: [id])
 
   @@unique([branchId, code])
+}
+
+type OrderItem {
+  menuItemId String @db.ObjectId // no relation: menu edits can never touch orders
+  name       String // snapshot
+  unitPrice  Int // snapshot, poisha
+  quantity   Int
+  lineTotal  Int
+}
+
+type OrderPayment {
+  method PaymentMethod
+  amount Int // poisha
+}
+
+model Order {
+  id                String         @id @default(auto()) @map("_id") @db.ObjectId
+  branchId          String         @db.ObjectId // branch where the sale happened; never rewritten
+  receiptSeq        Int
+  receiptNo         String // "<prefix>-000123"
+  status            OrderStatus    @default(PAID)
+  customerPhone     String?
+  items             OrderItem[]
+  subtotal          Int
+  total             Int // == subtotal in v1 (A-01)
+  advanceCredit     Int            @default(0) // Q-001
+  bookingId         String?        @db.ObjectId
+  // Always set (server generates one when the client sends none): Mongo unique
+  // indexes treat every null as equal, and Prisma cannot declare a sparse index.
+  idempotencyKey    String
+  payments          OrderPayment[]
+  createdById       String         @db.ObjectId
+  createdByName     String // snapshot of the staff name
+  statusReason      String?
+  statusChangedAt   DateTime?
+  statusChangedById String?        @db.ObjectId
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  branch            Branch         @relation(fields: [branchId], references: [id])
+
+  @@unique([branchId, receiptSeq])
+  @@unique([branchId, idempotencyKey])
+  @@index([branchId, createdAt])
+  @@index([branchId, status, createdAt])
+}
+
+model ReceiptCounter {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  branchId String @unique @db.ObjectId
+  seq      Int    @default(0) // last receipt number issued
 }

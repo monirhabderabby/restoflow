@@ -2,7 +2,7 @@
 
 Central navigation and status. Read this first after `CLAUDE.md`.
 
-**Phase:** Delivery · T00–T06 done; T07 next (POS backend; T09 bookings can also start).
+**Phase:** Delivery · T00–T07 done; T08 (POS UI + receipt) next; T09 (bookings) can also start.
 **Last updated:** 2026-12-22
 
 ## What Restoflow is
@@ -35,7 +35,7 @@ Multi-tenant restaurant management SaaS: Super Admin provisions restaurants; eac
 | [T04](delivery/T04-branches.md) | Branches with archive | DONE |
 | [T05](delivery/T05-staff-and-avatars.md) | Staff, profiles, transfer, avatars | DONE |
 | [T06](delivery/T06-menu-and-tables.md) | Menu & dining tables | DONE |
-| [T07](delivery/T07-pos-backend.md) | POS backend | NOT STARTED |
+| [T07](delivery/T07-pos-backend.md) | POS backend | DONE |
 | [T08](delivery/T08-pos-ui-and-receipt.md) | POS UI & receipt | NOT STARTED |
 | [T09](delivery/T09-bookings.md) | Bookings | NOT STARTED |
 | [T10](delivery/T10-finance.md) | Finance statements | NOT STARTED |

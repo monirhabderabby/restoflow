@@ -15,7 +15,7 @@
 | [T04](T04-branches.md) | Branches with archive | T03 | DONE |
 | [T05](T05-staff-and-avatars.md) | Staff & profiles, transfer, avatar upload | T04 | DONE |
 | [T06](T06-menu-and-tables.md) | Menu items & dining tables | T04 | DONE |
-| [T07](T07-pos-backend.md) | POS backend: orders, receipts, void/refund | T05, T06 | NOT STARTED |
+| [T07](T07-pos-backend.md) | POS backend: orders, receipts, void/refund | T05, T06 | DONE |
 | [T08](T08-pos-ui-and-receipt.md) | POS UI & printable receipt | T07 | NOT STARTED |
 | [T09](T09-bookings.md) | Table bookings (overlap, fees, transitions) | T06, (T07 for advance credit) | NOT STARTED |
 | [T10](T10-finance.md) | Branch financial statements | T07, T09 | NOT STARTED |

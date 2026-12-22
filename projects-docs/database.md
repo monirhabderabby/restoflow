@@ -149,7 +149,8 @@ model Order {
   total           Int                              // == subtotal in v1 (no tax/discount)
   advanceCredit   Int         @default(0)          // see Q-001
   bookingId       String?     @db.ObjectId
-  idempotencyKey  String?                          // client retry guard; unique per branch when set
+  idempotencyKey  String                           // client retry guard; server generates srv_<uuid> when absent
+                                                   // (required: a Mongo unique index treats all nulls as equal)
   payments        OrderPayment[]
   createdById     String      @db.ObjectId
   createdByName   String                           // snapshot
@@ -168,7 +169,7 @@ model Order {
 model ReceiptCounter {
   id       String @id @default(auto()) @map("_id") @db.ObjectId
   branchId String @unique @db.ObjectId
-  seq      Int    @default(0)
+  seq      Int    @default(0)                      // last number issued; created once per branch, incremented inside the checkout transaction
 }
 
 model Booking {

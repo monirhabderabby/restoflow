@@ -13,26 +13,26 @@ Every requirement in `restoflow-final.md` gets an ID, an implementing task, and 
 | R-TEN-4 | Super Admin has no tenant (§2) | T01, T02 | Login test; tenant endpoints reject SA |
 | R-ROLE-1 | SUPER_ADMIN: create/list tenants, first ADMIN (§3) | T02 | API tests |
 | R-ROLE-2 | ADMIN: branches, staff, profiles, menu, branch finance (§3) | T04, T05, T06, T10 | API tests + role matrix test — branches part verified T04: `branches.test.ts` (COUNTER/SA → 403 on writes, counter scope 403) |
-| R-ROLE-3 | COUNTER: own branch bookings, POS, receipts, void/refund (§3) | T07–T09 | API tests incl. cross-branch 403 |
+| R-ROLE-3 | COUNTER: own branch bookings, POS, receipts, void/refund (§3) | T07–T09 | API tests incl. cross-branch 403 — POS/receipts/void/refund verified T07: `orders.test.ts` (cross-branch 403 on create/list/get/void/refund, other tenant 404); bookings T09 |
 | R-ROLE-4 | GENERAL cannot log in; roster only (§3) | T05 | Test: no user row, login impossible — UI side T03: `role-routing.test.ts`, `session-gate.test.tsx`; backend verified T05: `staff.test.ts` ("creates GENERAL staff with no User row…", "GENERAL has no login path…", 422 GENERAL+credentials) |
 | R-ROLE-5 | Unauthorized role / cross-branch → 403 (§3) | T01 + every module | Role-matrix test in T11 |
 | R-AUTH-1 | JWT + hashed passwords + role guard (§7.1) | T01 | Auth tests; no hash in responses |
 | R-SA-1 | Create tenant: logo, name, hqAddress, subdomain required; slogan optional (§4.1) | T02 | API + UI |
 | R-SA-2 | Create initial ADMIN, hashed, never returned (§4.1) | T02 | API test asserts no password fields |
 | R-BR-1 | Create/edit branches (§4.2) | T04 | API + UI — verified T04: `branches.test.ts` (POST/PATCH suites), `branches-view.test.tsx`, live API run (T04 log) |
-| R-BR-2 | Archive instead of delete; archived blocks orders/bookings; still in historical reports (§4.2) | T04 (archive), T07/T09 (block), T10 (reports) | Tests in each — archive part verified T04: `branches.test.ts` ("archive / unarchive", "assertBranchActive"); blocking T07/T09; reports T10 |
+| R-BR-2 | Archive instead of delete; archived blocks orders/bookings; still in historical reports (§4.2) | T04 (archive), T07/T09 (block), T10 (reports) | Tests in each — archive part verified T04: `branches.test.ts` ("archive / unarchive", "assertBranchActive"); orders blocked verified T07: `orders.test.ts` "409 BRANCH_ARCHIVED…" (refunds still allowed); bookings T09; reports T10 |
 | R-ST-1 | Create COUNTER/GENERAL staff in a branch (§4.3) | T05 | API — verified T05: `staff.test.ts` "POST /staff" suite (+ archived 409, other tenant 404), `staff-view.test.tsx`, live run |
 | R-ST-2 | COUNTER needs credentials; GENERAL none (§4.3) | T05 | API — verified T05: `staff.test.ts` 422 matrix, "created COUNTER logs in", `schemas.test.ts` |
 | R-ST-3 | Profile: avatar, name, phone, address, notes/designation (§4.3) | T05 | API + UI — verified T05: `staff.test.ts` "patch: edits profile fields…", avatar URL allowlist; UI sheet + drawer (live run), real avatar upload verified (T05 addendum) |
-| R-ST-4 | Transfer must not rewrite past orders (§4.3) | T05 (transfer), T07 (snapshots) | Test: transfer then fetch old order — transfer part verified T05: `staff.test.ts` "moves a COUNTER…" (history row, branch derived per request); order part T07 |
+| R-ST-4 | Transfer must not rewrite past orders (§4.3) | T05 (transfer), T07 (snapshots) | Test: transfer then fetch old order — transfer part verified T05: `staff.test.ts` "moves a COUNTER…" (history row, branch derived per request); order part verified T07: `orders.test.ts` "R-ST-4: transferring the cashier…" |
 | R-MN-1 | Menu CRUD + `isActive` toggle: name, category, base price (§4.4) | T06 | API + UI — verified T06: `menu.test.ts` (create/validation/409/PATCH, 403/404/401), `menu-view.test.tsx`, `money.test.ts`, live run (T06 log) |
-| R-MN-2 | POS only selects active items (§4.4) | T06 (filter), T07 (enforce) | `ITEM_INACTIVE` test — filter verified T06: `menu.test.ts` acceptance (counter list/categories exclude switched-off items), live run; enforcement pending T07 |
-| R-POS-1 | Pick items+qty, system computes subtotal and total (§4.5) | T07, T08 | API test; UI |
-| R-POS-2 | `customerPhone` optional (§4.5) | T07, T08 | Test with/without |
-| R-POS-3 | Split payments CASH/BKASH/NAGAD/CARD; sum = total (§4.5) | T07, T08 | `PAYMENT_MISMATCH` tests |
-| R-POS-4 | Snapshot item name+price on order (§4.5) | T07 | DC-3 test |
-| R-POS-5 | Unique sequential receipt no.; printable receipt (logo, name, HQ, branch, items, payments, timestamp) (§4.5) | T07 (number), T08 (view) | Concurrency test; print preview |
-| R-POS-6 | Never hard-delete; VOIDED/REFUNDED with required reason (§4.5); Admin refund anytime (Q-005) | T07, T08 (counter UI), T05-style Admin refund UI in T08 | Tests; no DELETE route |
+| R-MN-2 | POS only selects active items (§4.4) | T06 (filter), T07 (enforce) | `ITEM_INACTIVE` test — filter verified T06: `menu.test.ts` acceptance (counter list/categories exclude switched-off items), live run; enforcement verified T07: `orders.test.ts` "422 ITEM_INACTIVE…" |
+| R-POS-1 | Pick items+qty, system computes subtotal and total (§4.5) | T07, T08 | API test; UI — API verified T07: `orders.test.ts` "computes lines…", "merges the same item…"; UI T08 |
+| R-POS-2 | `customerPhone` optional (§4.5) | T07, T08 | Test with/without — API verified T07: "customer phone is optional…" |
+| R-POS-3 | Split payments CASH/BKASH/NAGAD/CARD; sum = total (§4.5) | T07, T08 | `PAYMENT_MISMATCH` tests — API verified T07: "accepts every payment method…split", "422 PAYMENT_MISMATCH…" |
+| R-POS-4 | Snapshot item name+price on order (§4.5) | T07 | DC-3 test — verified T07: "DC-3: a later price change…" |
+| R-POS-5 | Unique sequential receipt no.; printable receipt (logo, name, HQ, branch, items, payments, timestamp) (§4.5) | T07 (number), T08 (view) | Concurrency test; print preview — number verified T07: "50 parallel checkouts…" (10 runs green), "each branch has its own sequence…"; view T08 |
+| R-POS-6 | Never hard-delete; VOIDED/REFUNDED with required reason (§4.5); Admin refund anytime (Q-005) | T07, T08 (counter UI), T05-style Admin refund UI in T08 | Tests; no DELETE route — API verified T07: `orders.test.ts` "void / refund" suite (reason, PAID-only, terminal, race, Q-005 admin refund, no DELETE/PATCH/PUT) |
 | R-TB-1 | Tables per branch: unique code, capacity; admin or counter setup (§4.6) | T06 | API — verified T06: `tables.test.ts` (same code in two branches, 409, counter own branch / 403, archived 409, tenant 404, no DELETE), `tables-view.test.tsx`, live run |
 | R-BK-1 | Phone bookings with start/end; default 90 min (§4.6) | T09 | API |
 | R-BK-2 | Block overlapping active bookings on same table → 409 (§4.6, DC-5) | T09 | Overlap + concurrency tests |
@@ -65,7 +65,7 @@ Every requirement in `restoflow-final.md` gets an ID, an implementing task, and 
 | --- | --- | --- | --- |
 | DC-1 | Two restaurant-web instances (different tenant ids) show different logo/name/HQ/slogan | T03, T11 | Run two instances on two ports; Playwright asserts distinct branding — partial T03 (two dev instances, distinct login HTML); Playwright in T11 |
 | DC-2 | GENERAL can't log in; COUNTER can't reach finance or another branch | T05, T11 | API + Playwright: 403s — GENERAL part + COUNTER cross-branch verified T05 (`staff.test.ts`, `branches.test.ts` "counter of branch X (HTTP)"); finance part T10/T11 |
-| DC-3 | Editing a menu price leaves past receipts unchanged | T07, T11 | Test: order → patch price → refetch order |
+| DC-3 | Editing a menu price leaves past receipts unchanged | T07, T11 | Test: order → patch price → refetch order — verified T07: `orders.test.ts` "DC-3…"; T11 end-to-end |
 | DC-4 | CASH+BKASH split reconciles in finance | T10, T11 | Fixture: payments sum equals gross |
 | DC-5 | Overlapping booking → 409 | T09, T11 | Sequential + parallel requests |
 | DC-6 | Voided orders drop out of paid revenue but stay in void totals | T10, T11 | Fixture test |
