@@ -38,6 +38,10 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 - Money formatting: use `Intl.NumberFormat('en-BD')` with manual `৳` prefix for consistent output.
 
 ## Lessons learned
+- **T08 — Next keeps visited pages alive** (cacheComponents uses React Activity): leaving `/counter` and coming back keeps component state such as the category filter. Reset view state explicitly when a flow ends (POS resets category + search after a sale).
+- **T08 — Base UI `Button render={<Link/>}`** gets `role="button"`, and `autoFocus` on it did nothing; focus with a ref + `useEffect`.
+- **T08 — double-tap guard:** a React `isPending` flag updates too late to stop a second tap; a synchronous `useRef` flag does. The server `Idempotency-Key` is the real protection (one key per sale attempt, reused on retry).
+- **T08 — PII and request logs:** pino-http logs URLs, so anything that searches by phone must send it in a POST body (`POST /orders/search`).
 - **T07 — never `execSync` next to mongodb-memory-server:** `mongod` is a child of the test process; `execSync` blocks the event loop so nobody drains mongod's log pipe, and once it fills (more collections/indexes → more log lines) mongod stalls and `prisma db push` hangs with 0 % CPU. `tests/global-setup.ts` now awaits `execFile`. Same rule for any helper script that starts a `MongoMemoryReplSet` and then runs a child process.
 - **T07 — concurrent Mongo transactions on one document** fail fast with a write conflict (Prisma P2034, mapped to 409), they don't wait. Gap-free counters need the whole transaction retried with jittered backoff (`withConflictRetry` in `orders.service.ts`); keep the transaction short (increment + insert only).
 - **T07 — optional unique fields again:** `Order.idempotencyKey` is required and server-filled when absent (see T05 lesson on null in unique indexes).

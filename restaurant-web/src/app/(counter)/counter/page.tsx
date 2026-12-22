@@ -1,6 +1,5 @@
-import { ShoppingCartIcon } from 'lucide-react';
-import { PlaceholderPage } from '@/components/shared/placeholder-page';
+import { PosView } from '@/features/orders/components/pos-view';
 
 export default function Page() {
-  return <PlaceholderPage title="New sale" icon={ShoppingCartIcon} task="T08" />;
+  return <PosView />;
 }

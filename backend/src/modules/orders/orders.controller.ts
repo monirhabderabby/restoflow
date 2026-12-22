@@ -5,7 +5,7 @@ import { parseObjectId } from '../../lib/objectId.js';
 import {
   IDEMPOTENCY_KEY,
   type CreateOrderInput,
-  type ListOrdersQuery,
+  type SearchOrdersInput,
   type ReasonInput,
 } from './orders.schemas.js';
 import * as service from './orders.service.js';
@@ -31,14 +31,8 @@ export async function create(req: Request, res: Response): Promise<void> {
   res.status(replayed ? 200 : 201).json({ data: order });
 }
 
-// validate() has already replaced req.query with the parsed value.
-export async function list(req: Request, res: Response): Promise<void> {
-  res.json(
-    await service.listOrders(
-      parseObjectId(req.params.branchId),
-      req.query as unknown as ListOrdersQuery,
-    ),
-  );
+export async function search(req: Request, res: Response): Promise<void> {
+  res.json(await service.searchOrders(getCtx(req), req.body as SearchOrdersInput));
 }
 
 export async function get(req: Request, res: Response): Promise<void> {

@@ -8,6 +8,10 @@ const KEY = ['branches'] as const;
 export const useBranches = (status: api.BranchStatusFilter) =>
   useQuery({ queryKey: [...KEY, status], queryFn: () => api.listBranches(status) });
 
+/** One branch (COUNTER: its own; used for the POS header and the archived banner). */
+export const useBranch = (id: string | null) =>
+  useQuery({ queryKey: [...KEY, 'one', id], queryFn: () => api.getBranch(id ?? ''), enabled: id !== null });
+
 function useInvalidatingMutation<TVars>(fn: (vars: TVars) => Promise<api.Branch>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: KEY }) });

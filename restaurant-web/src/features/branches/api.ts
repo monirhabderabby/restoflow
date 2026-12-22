@@ -19,6 +19,7 @@ export type Branch = {
 export type CreateBranchBody = { name: string; address: string; phone?: string; receiptPrefix: string };
 export type UpdateBranchBody = { name?: string; address?: string; phone?: string | null };
 
+export const getBranch = (id: string) => api<Branch>(`/branches/${id}`);
 export const listBranches = (status: BranchStatusFilter) => api<Branch[]>(`/branches?status=${status}`);
 export const createBranch = (body: CreateBranchBody) =>
   api<Branch>('/branches', { method: 'POST', body: JSON.stringify(body) });

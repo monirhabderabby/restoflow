@@ -4,6 +4,7 @@ import {
   ChartNoAxesColumnIcon,
   ClipboardListIcon,
   LayoutDashboardIcon,
+  ReceiptTextIcon,
   SettingsIcon,
   ShoppingCartIcon,
   SoupIcon,
@@ -17,6 +18,7 @@ export type NavItem = { href: string; label: string; icon: LucideIcon; exact?: b
 export const adminNav: NavItem[] = [
   { href: '/admin', label: 'Overview', icon: LayoutDashboardIcon, exact: true },
   { href: '/admin/finance', label: 'Finance', icon: ChartNoAxesColumnIcon },
+  { href: '/admin/orders', label: 'Orders', icon: ReceiptTextIcon },
   { href: '/admin/branches', label: 'Branches', icon: BuildingIcon },
   { href: '/admin/staff', label: 'Staff', icon: UsersIcon },
   { href: '/admin/menu', label: 'Menu', icon: SoupIcon },
