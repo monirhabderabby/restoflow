@@ -96,6 +96,7 @@ model Branch {
   staff         StaffProfile[]
   tables        DiningTable[]
   orders        Order[]
+  bookings      Booking[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, receiptPrefix])
@@ -155,15 +156,16 @@ model MenuItem {
 }
 
 model DiningTable {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  branchId    String   @db.ObjectId
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  branchId    String    @db.ObjectId
   code        String // upper-case, unique per branch
   capacity    Int
-  isActive    Boolean  @default(true)
-  lockVersion Int      @default(0) // bumped to serialise booking writes (T09)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  branch      Branch   @relation(fields: [branchId], references: [id])
+  isActive    Boolean   @default(true)
+  lockVersion Int       @default(0) // bumped to serialise booking writes (T09)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  branch      Branch    @relation(fields: [branchId], references: [id])
+  bookings    Booking[]
 
   @@unique([branchId, code])
 }
@@ -216,4 +218,34 @@ model ReceiptCounter {
   id       String @id @default(auto()) @map("_id") @db.ObjectId
   branchId String @unique @db.ObjectId
   seq      Int    @default(0) // last receipt number issued
+}
+
+/// Phone booking of one table for a time window (T09). Never deleted: CANCELLED / COMPLETED stay.
+model Booking {
+  id             String          @id @default(auto()) @map("_id") @db.ObjectId
+  branchId       String          @db.ObjectId
+  tableId        String          @db.ObjectId
+  customerName   String
+  customerPhone  String
+  partySize      Int?
+  startAt        DateTime
+  endAt          DateTime // exclusive; back-to-back bookings (end == next start) are allowed
+  status         BookingStatus   @default(BOOKED)
+  feeType        BookingFeeType?
+  feeAmount      Int? // poisha; set together with feeType or both null
+  feeCollectedAt DateTime?
+  feeReturnedAt  DateTime? // Q-004: a cancelled booking's fee is always returned
+  notes          String?
+  createdById    String          @db.ObjectId
+  seatedAt       DateTime?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  table          DiningTable     @relation(fields: [tableId], references: [id])
+
+  @@index([tableId, startAt, endAt])
+  @@index([branchId, startAt])
 }

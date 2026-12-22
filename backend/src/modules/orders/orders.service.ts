@@ -7,8 +7,9 @@ import { multiplyMinor, sumMinor } from '../../lib/money.js';
 import { isUniqueViolation } from '../../lib/objectId.js';
 import { prisma } from '../../lib/prisma.js';
 import { assertBranchAccess } from '../../middleware/branchScope.js';
+import { withConflictRetry } from '../../lib/conflict-retry.js';
 import { assertBranchActive } from '../branches/branches.service.js';
-import { resolveAdvanceCredit } from './advance-credit.js';
+import { claimAdvance, resolveAdvanceCredit } from './advance-credit.js';
 import type { CreateOrderInput, ReasonInput, SearchOrdersInput } from './orders.schemas.js';
 
 export type OrderDto = {
@@ -134,26 +135,6 @@ async function staffName(ctx: RequestContext, tenantId: string): Promise<string>
 const findByKey = (branchId: string, idempotencyKey: string) =>
   prisma.order.findUnique({ where: { branchId_idempotencyKey: { branchId, idempotencyKey } } });
 
-const isWriteConflict = (e: unknown): boolean =>
-  typeof e === 'object' && e !== null && (e as { code?: string }).code === 'P2034';
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * Concurrent checkouts on one branch touch the same counter document; Mongo aborts all but
- * one with a write conflict. Retrying the whole transaction keeps numbers gap-free.
- */
-async function withConflictRetry<T>(fn: () => Promise<T>, attempts = 60): Promise<T> {
-  for (let i = 1; ; i += 1) {
-    try {
-      return await fn();
-    } catch (e) {
-      if (!isWriteConflict(e) || i >= attempts) throw e;
-      await sleep(Math.random() * Math.min(200, 10 * i));
-    }
-  }
-}
-
 export async function checkout(
   ctx: RequestContext,
   branchId: string,
@@ -176,7 +157,7 @@ export async function checkout(
   const subtotal = sumMinor(items.map((i) => i.lineTotal));
   const total = subtotal; // A-01: no tax, service charge or discount in v1
   const advanceCredit = input.bookingId
-    ? await resolveAdvanceCredit({ tenantId, branchId, bookingId: input.bookingId, total })
+    ? await resolveAdvanceCredit({ branchId, bookingId: input.bookingId, total })
     : 0;
   const paid = sumMinor(input.payments.map((p) => p.amount));
   const due = total - advanceCredit;
@@ -199,6 +180,7 @@ export async function checkout(
     const order = await withConflictRetry(() =>
       prisma.$transaction(
         async (tx) => {
+          if (advanceCredit > 0 && input.bookingId) await claimAdvance(tx, input.bookingId);
           const counter = await tx.receiptCounter.update({
             where: { branchId },
             data: { seq: { increment: 1 } },

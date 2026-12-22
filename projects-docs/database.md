@@ -216,6 +216,9 @@ model Booking {
 | Booking transitions: `BOOKED→SEATED→COMPLETED`, `BOOKED→CANCELLED`, `SEATED→CANCELLED` forbidden (decision A-05) | bookings.service |
 | `endAt > startAt`; default `endAt = startAt + 90 min` | bookings.service |
 | Overlap among `BOOKED`/`SEATED` on same table | bookings.service (see architecture §5.3) |
+| Booking window: start ≥ now − 5 min, ≤ 1 year ahead; length ≤ 12 h (A-13) | bookings.service |
+| Booking advance credited at most once: booking `SEATED`, fee `ADVANCE` not returned, no other PAID order with that `bookingId`; checked again inside the checkout transaction after touching the booking (A-14) | orders/advance-credit.ts |
+| Cancel sets `feeReturnedAt = cancelledAt` whenever a fee exists (Q-004) | bookings.service |
 | `feeType` and `feeAmount` both or neither; amount > 0 | bookings.service |
 | Archived branch: no new orders/bookings; reads allowed | orders/bookings.service |
 | Tables/menu referenced by active orders/bookings are deactivated, never deleted | tables/menu.service |

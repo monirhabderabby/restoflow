@@ -18,6 +18,11 @@ describe('summarise (remaining amount)', () => {
     expect(summarise(10000, { ...EMPTY_DRAFT, CASH: '99.99' })).toMatchObject({ remaining: 1, canConfirm: false });
     expect(summarise(10000, { ...EMPTY_DRAFT, CASH: '100.01' })).toMatchObject({ remaining: -1, canConfirm: false });
   });
+
+  it('nothing due (advance covers the bill): confirm with no rows, but not with an extra payment', () => {
+    expect(summarise(0, EMPTY_DRAFT)).toMatchObject({ remaining: 0, payments: [], canConfirm: true });
+    expect(summarise(0, { ...EMPTY_DRAFT, CASH: '10' })).toMatchObject({ remaining: -1000, canConfirm: false });
+  });
   it('an invalid row blocks confirm even if the valid rows add up; zero rows are ignored', () => {
     expect(summarise(10000, { ...EMPTY_DRAFT, CASH: '100', CARD: '1.234' })).toMatchObject({ invalid: ['CARD'], canConfirm: false });
     expect(summarise(10000, { ...EMPTY_DRAFT, CASH: '100', CARD: '0' })).toMatchObject({ payments: [{ method: 'CASH', amount: 10000 }], canConfirm: true });

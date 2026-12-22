@@ -11,12 +11,17 @@ import { QtyStepper } from '@/components/shared/qty-stepper';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMe } from '@/features/auth/hooks';
 import { useBranch } from '@/features/branches/hooks';
+import type { Booking } from '@/features/bookings/api';
+import { useBookings } from '@/features/bookings/hooks';
+import { businessDate } from '@/features/bookings/time';
 import type { MenuItem } from '@/features/menu/api';
 import { useMenuItems } from '@/features/menu/hooks';
+import { useTenantSettings } from '@/features/settings/hooks';
 import { ApiError } from '@/lib/api-client';
 import { formatMoney, sumMinor } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -27,6 +32,11 @@ import { useCheckout } from '../hooks';
 import { PaymentSheet } from './payment-sheet';
 
 const ALL = '__all__';
+const NO_BOOKING = '__none__';
+
+/** Q-001: a seated booking whose ADVANCE has not been used or returned can come off this bill. */
+const hasUsableAdvance = (b: Booking): boolean =>
+  b.status === 'SEATED' && b.fee?.type === 'ADVANCE' && b.fee.returnedAt === null && b.advanceAppliedTo === null;
 
 export function PosView() {
   const me = useMe();
@@ -50,6 +60,11 @@ function Pos({ branchId }: { branchId: string }) {
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const settings = useTenantSettings();
+  const today = settings.data ? businessDate(new Date(), settings.data.cutoffHour) : null;
+  const dayBookings = useBookings(branchId, today);
+  const advances = (dayBookings.data ?? []).filter(hasUsableAdvance);
   // One key per sale attempt: a retry after a lost response reuses it, so the server
   // returns the order it already saved instead of creating a second one.
   const attemptKey = useRef<string | null>(null);
@@ -77,6 +92,14 @@ function Pos({ branchId }: { branchId: string }) {
       : { ...l, stale: menu.isSuccess };
   });
   const total = sumMinor(lines.filter((l) => !l.stale).map((l) => l.unitPrice * l.quantity));
+  // A link to a booking that has since been used or closed simply drops off.
+  const linked = advances.find((b) => b.id === linkedId) ?? null;
+  const credit = linked?.fee ? Math.min(linked.fee.amount, total) : 0;
+  const due = total - credit;
+  const link = (id: string | null) => {
+    attemptKey.current = null;
+    setLinkedId(id);
+  };
   const hasStale = lines.some((l) => l.stale);
   const archived = branch.data?.status === 'ARCHIVED';
   const canCharge = lines.length > 0 && !hasStale && !archived && menu.isSuccess;
@@ -101,6 +124,7 @@ function Pos({ branchId }: { branchId: string }) {
           items: cart.lines.map((l) => ({ menuItemId: l.menuItemId, quantity: l.quantity })),
           payments,
           ...(phone ? { customerPhone: phone } : {}),
+          ...(linked ? { bookingId: linked.id } : {}),
         },
       },
       {
@@ -110,6 +134,7 @@ function Pos({ branchId }: { branchId: string }) {
         onSuccess: (order) => {
           attemptKey.current = null;
           dispatch({ type: 'clear' });
+          setLinkedId(null);
           // Next keeps this page alive in the background: start the next sale from a clean screen.
           setCategory(ALL);
           setSearch('');
@@ -121,7 +146,15 @@ function Pos({ branchId }: { branchId: string }) {
             setPayError("Couldn't reach the server. Nothing was charged twice: press Confirm again to retry.");
             return;
           }
-          if (e.code === 'ITEM_INACTIVE' || e.status === 404) {
+          const bookingProblem =
+            e.details?.some((d) => d.path === 'bookingId') || (e.status === 404 && linked !== null && e.message === 'Booking not found');
+          if (bookingProblem) {
+            // Advance already used, booking closed or gone: drop the link and let the cashier recharge.
+            setPaying(false);
+            setLinkedId(null);
+            void dayBookings.refetch();
+            toast.error(e.message);
+          } else if (e.code === 'ITEM_INACTIVE' || e.status === 404) {
             setPaying(false);
             void menu.refetch();
             toast.error('Some items are no longer on sale. Remove them and charge again.');
@@ -149,6 +182,10 @@ function Pos({ branchId }: { branchId: string }) {
       lines={lines}
       cart={cart}
       total={total}
+      credit={credit}
+      advances={advances}
+      linked={linked}
+      onLink={link}
       dispatch={change}
       canCharge={canCharge}
       hasStale={hasStale}
@@ -230,7 +267,7 @@ function Pos({ branchId }: { branchId: string }) {
           <span className="flex items-center gap-2">
             <ShoppingCartIcon aria-hidden /> Cart · {cartCount(cart)}
           </span>
-          <span className="font-mono tabular-nums">{formatMoney(total)}</span>
+          <span className="font-mono tabular-nums">{formatMoney(due)}</span>
         </Button>
       </div>
       <Sheet open={cartOpen} onOpenChange={setCartOpen}>
@@ -246,6 +283,7 @@ function Pos({ branchId }: { branchId: string }) {
         open={paying}
         onOpenChange={setPaying}
         total={total}
+        credit={credit}
         pending={checkout.isPending}
         error={payError}
         onConfirm={confirm}
@@ -273,6 +311,10 @@ function CartPanel({
   lines,
   cart,
   total,
+  credit,
+  advances,
+  linked,
+  onLink,
   dispatch,
   canCharge,
   hasStale,
@@ -281,6 +323,10 @@ function CartPanel({
   lines: PricedLine[];
   cart: CartState;
   total: number;
+  credit: number;
+  advances: Booking[];
+  linked: Booking | null;
+  onLink: (id: string | null) => void;
   dispatch: Dispatch<CartAction>;
   canCharge: boolean;
   hasStale: boolean;
@@ -352,9 +398,25 @@ function CartPanel({
         />
       </div>
 
+      {(advances.length > 0 || linked) && (
+        <AdvancePicker advances={advances} linked={linked} onLink={onLink} />
+      )}
+
+      {credit > 0 && linked && (
+        <dl className="grid grid-cols-[1fr_auto] gap-y-1 border-t pt-3 text-sm">
+          <dt className="text-ink-muted">Bill</dt>
+          <dd className="text-right">
+            <MoneyText minor={total} />
+          </dd>
+          <dt className="text-herb">
+            Advance · {linked.tableCode} {linked.customerName}
+          </dt>
+          <dd className="text-right font-mono tabular-nums text-herb">−{formatMoney(credit)}</dd>
+        </dl>
+      )}
       <div className="flex items-end justify-between border-t pt-3">
-        <span className="text-sm text-ink-muted">Total</span>
-        <MoneyText minor={total} className="text-[56px] leading-none font-semibold" />
+        <span className="text-sm text-ink-muted">{credit > 0 ? 'To pay' : 'Total'}</span>
+        <MoneyText minor={total - credit} className="text-[56px] leading-none font-semibold" />
       </div>
       {hasStale && <p className="text-sm text-chili">Remove items that are no longer on sale to charge.</p>}
       <Button
@@ -362,8 +424,43 @@ function CartPanel({
         disabled={!canCharge}
         className="h-16 w-full bg-saffron text-xl font-semibold text-foreground hover:bg-saffron/90"
       >
-        Charge {formatMoney(total)}
+        Charge {formatMoney(total - credit)}
       </Button>
+    </div>
+  );
+}
+
+function AdvancePicker({
+  advances,
+  linked,
+  onLink,
+}: {
+  advances: Booking[];
+  linked: Booking | null;
+  onLink: (id: string | null) => void;
+}) {
+  const items = [
+    { value: NO_BOOKING, label: 'No booking' },
+    ...advances.map((b) => ({
+      value: b.id,
+      label: `${b.tableCode} · ${b.customerName} · ${formatMoney(b.fee?.amount ?? 0)}`,
+    })),
+  ];
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="advance-booking">Advance from booking</Label>
+      <Select items={items} value={linked?.id ?? NO_BOOKING} onValueChange={(v) => onLink(typeof v === 'string' && v !== NO_BOOKING ? v : null)}>
+        <SelectTrigger id="advance-booking" className="h-12 w-full text-base">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((i) => (
+            <SelectItem key={i.value} value={i.value}>
+              {i.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

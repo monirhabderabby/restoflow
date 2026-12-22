@@ -9,6 +9,7 @@ const hash = async (): Promise<string> => (cachedHash ??= await hashPassword(PAS
 
 export async function resetDb(): Promise<void> {
   await prisma.order.deleteMany();
+  await prisma.booking.deleteMany();
   await prisma.receiptCounter.deleteMany();
   await prisma.diningTable.deleteMany();
   await prisma.menuItem.deleteMany();
