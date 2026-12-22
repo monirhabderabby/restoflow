@@ -24,3 +24,13 @@ export function parseTaka(input: string): number | null {
 export function toTakaInput(minor: number): string {
   return `${Math.trunc(minor / 100)}.${String(minor % 100).padStart(2, '0')}`;
 }
+
+/** Adds poisha amounts; refuses anything that is not a safe integer. */
+export function sumMinor(values: readonly number[]): number {
+  const total = values.reduce((acc, v) => {
+    if (!Number.isSafeInteger(v)) throw new RangeError('Money must be an integer number of poisha');
+    return acc + v;
+  }, 0);
+  if (!Number.isSafeInteger(total)) throw new RangeError('Total is too large');
+  return total;
+}

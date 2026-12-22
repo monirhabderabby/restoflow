@@ -9,7 +9,7 @@ import { prisma } from '../../lib/prisma.js';
 import { assertBranchAccess } from '../../middleware/branchScope.js';
 import { assertBranchActive } from '../branches/branches.service.js';
 import { resolveAdvanceCredit } from './advance-credit.js';
-import type { CreateOrderInput, ListOrdersQuery, ReasonInput } from './orders.schemas.js';
+import type { CreateOrderInput, ReasonInput, SearchOrdersInput } from './orders.schemas.js';
 
 export type OrderDto = {
   id: string;
@@ -239,13 +239,32 @@ export async function checkout(
 // ---------------------------------------------------------------------------
 // Reads
 
-/** Branch access (tenant 404 / counter 403) is enforced by branchScope on this route. */
-export async function listOrders(
-  branchId: string,
-  query: ListOrdersQuery,
+/** Which branches a search may cover: COUNTER its own; ADMIN one branch of the tenant or all of them. */
+async function searchScope(
+  ctx: RequestContext,
+  branchId: string | undefined,
+): Promise<Prisma.OrderWhereInput> {
+  const tenantId = requireTenantId(ctx);
+  const target = branchId ?? (ctx.role === 'COUNTER' ? ctx.branchId : null);
+  if (target) {
+    const branch = await prisma.branch.findUnique({
+      where: { id: target },
+      select: { id: true, tenantId: true },
+    });
+    assertBranchAccess(ctx, branch);
+    return { branchId: target };
+  }
+  if (ctx.role !== 'ADMIN') throw forbidden();
+  const branches = await prisma.branch.findMany({ where: { tenantId }, select: { id: true } });
+  return { branchId: { in: branches.map((b) => b.id) } };
+}
+
+export async function searchOrders(
+  ctx: RequestContext,
+  query: SearchOrdersInput,
 ): Promise<{ data: OrderDto[]; meta: { page: number; pageSize: number; total: number } }> {
   const where: Prisma.OrderWhereInput = {
-    branchId,
+    ...(await searchScope(ctx, query.branchId)),
     ...(query.status ? { status: query.status } : {}),
     ...(query.from || query.to
       ? {

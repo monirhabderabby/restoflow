@@ -1,6 +1,5 @@
-import { ClipboardListIcon } from 'lucide-react';
-import { PlaceholderPage } from '@/components/shared/placeholder-page';
+import { OrdersView } from '@/features/orders/components/orders-view';
 
 export default function Page() {
-  return <PlaceholderPage title="Orders" icon={ClipboardListIcon} task="T08" />;
+  return <OrdersView mode="counter" />;
 }

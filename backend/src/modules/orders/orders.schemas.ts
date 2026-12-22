@@ -60,14 +60,19 @@ export const createOrderSchema = z
 
 const isoDate = z.iso.datetime({ offset: true });
 
-export const listOrdersQuery = z
+/**
+ * Search is a POST so phone numbers travel in the body, never in URLs (request URLs are logged).
+ * COUNTER: own branch only (branchId optional). ADMIN: one branch or, without branchId, all branches.
+ */
+export const searchOrdersSchema = z
   .object({
+    branchId: objectId.optional(),
     from: isoDate.optional(),
     to: isoDate.optional(),
     status: z.enum(['PAID', 'VOIDED', 'REFUNDED']).optional(),
     q: z.string().trim().min(1).max(40).optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    page: z.number().int().min(1).default(1),
+    pageSize: z.number().int().min(1).max(100).default(20),
   })
   .strict();
 
@@ -79,5 +84,5 @@ export const reasonSchema = z
 export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
-export type ListOrdersQuery = z.infer<typeof listOrdersQuery>;
+export type SearchOrdersInput = z.infer<typeof searchOrdersSchema>;
 export type ReasonInput = z.infer<typeof reasonSchema>;

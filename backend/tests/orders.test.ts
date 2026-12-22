@@ -402,8 +402,12 @@ describe('idempotency', () => {
   });
 });
 
-describe('GET orders', () => {
-  it('lists newest first with paging and status / receipt / phone filters', async () => {
+describe('POST /orders/search', () => {
+  const search = (h: Headers, body: object = {}) =>
+    request(app).post(`${O}/search`).set(h).send(body);
+  const ids = (res: { body: { data: { id: string }[] } }) => res.body.data.map((o) => o.id);
+
+  it('lists newest first with paging and status / receipt / phone / date filters', async () => {
     const { counter, branchId, borhani } = await setup();
     const make = (customerPhone?: string) =>
       sell(counter, branchId, {
@@ -419,41 +423,90 @@ describe('GET orders', () => {
       .set(counter)
       .send({ reason: 'Wrong table' });
 
-    const list = (q = '') =>
-      request(app)
-        .get(`${ordersOf(branchId)}${q}`)
-        .set(counter);
-    const all = await list();
+    const all = await search(counter);
     expect(all.status).toBe(200);
     expect(all.body.data.map((o: { receiptSeq: number }) => o.receiptSeq)).toEqual([3, 2, 1]);
     expect(all.body.meta).toEqual({ page: 1, pageSize: 20, total: 3 });
     expect(
-      (await list('?page=2&pageSize=2')).body.data.map((o: { receiptSeq: number }) => o.receiptSeq),
+      (await search(counter, { page: 2, pageSize: 2 })).body.data.map(
+        (o: { receiptSeq: number }) => o.receiptSeq,
+      ),
     ).toEqual([1]);
-    expect((await list('?status=VOIDED')).body.data.map((o: { id: string }) => o.id)).toEqual([
-      a.body.data.id,
-    ]);
-    expect((await list('?q=888777')).body.data.map((o: { id: string }) => o.id)).toEqual([
-      c.body.data.id,
-    ]);
-    const receipt = String(c.body.data.receiptNo).toLowerCase();
-    expect((await list(`?q=${receipt}`)).body.data.map((o: { id: string }) => o.id)).toEqual([
+    expect(ids(await search(counter, { status: 'VOIDED' }))).toEqual([a.body.data.id]);
+    expect(ids(await search(counter, { q: '888777' }))).toEqual([c.body.data.id]);
+    expect(ids(await search(counter, { q: String(c.body.data.receiptNo).toLowerCase() }))).toEqual([
       c.body.data.id,
     ]);
     const future = new Date(Date.now() + 60_000).toISOString();
-    expect((await list(`?from=${encodeURIComponent(future)}`)).body.meta.total).toBe(0);
-    expect((await list(`?to=${encodeURIComponent(future)}`)).body.meta.total).toBe(3);
-    expect((await list('?from=yesterday')).status).toBe(422);
-    expect((await list('?sort=asc')).status).toBe(422);
+    expect((await search(counter, { from: future })).body.meta.total).toBe(0);
+    expect((await search(counter, { to: future })).body.meta.total).toBe(3);
+    for (const bad of [
+      { from: 'yesterday' },
+      { sort: 'asc' },
+      { page: '2' },
+      { pageSize: 101 },
+      { branchId: 'x' },
+    ]) {
+      expect((await search(counter, bad)).status, JSON.stringify(bad)).toBe(422);
+    }
   });
 
-  it('list: ADMIN 403 (finance covers admin), other-branch counter 403, other tenant 404', async () => {
-    const { admin, counter, branchId, tenantId } = await setup();
-    expect((await request(app).get(ordersOf(branchId)).set(admin)).status).toBe(403);
+  it('counter: own branch by default; another branch 403; other tenant branch 404', async () => {
+    const { counter, branchId, tenantId, borhani } = await setup();
+    await sell(counter, branchId, {
+      items: [{ menuItemId: borhani.id, quantity: 1 }],
+      payments: [{ method: 'CASH', amount: 8050 }],
+    });
+    expect((await search(counter, { branchId })).body.meta.total).toBe(1);
     const other = await makeBranch(tenantId);
-    expect((await request(app).get(ordersOf(other.id)).set(counter)).status).toBe(403);
+    expect((await search(counter, { branchId: other.id })).status).toBe(403);
     const foreign = await tenantFixture(app);
-    expect((await request(app).get(ordersOf(branchId)).set(foreign.counter)).status).toBe(404);
+    expect((await search(counter, { branchId: foreign.branchId })).status).toBe(404);
+    expect((await search(foreign.counter)).body.meta.total).toBe(0);
+  });
+
+  it('admin (read-only, for refunds): all branches of the tenant or one; never another tenant', async () => {
+    const { admin, counter, branchId, tenantId, borhani } = await setup();
+    const other = await makeBranch(tenantId);
+    const otherCounter = await loginHeaders(
+      app,
+      (await makeUser('COUNTER', { tenantId, branchId: other.id })).email,
+      PASSWORD,
+      tenantId,
+    );
+    const body = {
+      items: [{ menuItemId: borhani.id, quantity: 1 }],
+      payments: [{ method: 'CASH', amount: 8050 }],
+    };
+    await sell(counter, branchId, body);
+    await sell(otherCounter, other.id, body);
+    const foreign = await tenantFixture(app);
+    const foreignItem = await makeItem(foreign.tenantId, 'Tea', 2000);
+    await sell(foreign.counter, foreign.branchId, {
+      items: [{ menuItemId: foreignItem.id, quantity: 1 }],
+      payments: [{ method: 'CASH', amount: 2000 }],
+    });
+
+    expect((await search(admin)).body.meta.total).toBe(2);
+    expect(
+      (await search(admin, { branchId: other.id })).body.data.map(
+        (o: { branchId: string }) => o.branchId,
+      ),
+    ).toEqual([other.id]);
+    expect((await search(admin, { branchId: foreign.branchId })).status).toBe(404);
+    expect((await search(await superAdminHeaders(app))).status).toBe(403);
+    expect((await request(app).post(`${O}/search`).send({})).status).toBe(401);
+  });
+
+  it('the old GET list route is gone (phones must not travel in URLs)', async () => {
+    const { counter, branchId } = await setup();
+    expect(
+      (
+        await request(app)
+          .get(`${ordersOf(branchId)}?q=01711000001`)
+          .set(counter)
+      ).status,
+    ).toBe(404);
   });
 
   it('GET /orders/:id: counter own branch, admin any branch, other tenant 404, other-branch counter 403', async () => {
