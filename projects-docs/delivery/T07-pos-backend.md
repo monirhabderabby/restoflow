@@ -1,6 +1,6 @@
 # T07 — POS backend: orders, receipts, void/refund
 
-**Status:** NOT STARTED · **Depends on:** T05, T06 · **Size:** L (most financially critical)
+**Status:** DONE · **Depends on:** T05, T06 · **Size:** L (most financially critical)
 
 ## Objective
 Server-side checkout with snapshots, split payments, atomic sequential receipt numbers, and void/refund — fully tested before any POS UI.
@@ -44,4 +44,38 @@ Global DoD.
 ## Deliverables
 Orders module + tests + doc updates.
 ## Completion log
-_(empty)_
+**2026-12-22 — DONE.**
+
+**Built**
+- `Order` (embedded `OrderItem` / `OrderPayment` snapshots) and `ReceiptCounter` models; `Branch.orders` relation.
+- `src/lib/money.ts` (`multiplyMinor`, `sumMinor`: safe-integer poisha only).
+- `modules/orders`: `POST|GET /branches/:branchId/orders`, `GET /orders/:id` (adds the branch block for the receipt), `POST /orders/:id/void|refund`. No PUT/PATCH/DELETE.
+- `modules/orders/advance-credit.ts`: the Q-001 hook. Bookings don't exist yet, so any `bookingId` → 404 "Booking not found"; T09 replaces the body (rules written in the file).
+- Tests: `tests/orders.test.ts` (26 tests).
+
+**How checkout works**
+1. Guard chain: `authenticate → requireRole('COUNTER') → branchScope → validate`; in the service, `assertBranchAccess`. A replay with a known `Idempotency-Key` returns the stored order (200) before anything else, then `assertBranchActive`.
+2. Lines with the same `menuItemId` are merged (merged quantity still ≤ 999). Items are loaded by id **and tenant** (missing/other tenant → 404, switched off → 422 `ITEM_INACTIVE`, naming each item).
+3. `lineTotal`, `subtotal`, `total = subtotal` computed server-side; `Σ payments` must equal `total − advanceCredit` → else 422 `PAYMENT_MISMATCH` (`details[0].message = "Expected <due>, received <paid>"`). Nothing is written and no number is used on any failure.
+4. The counter document is created once outside the transaction (upsert, a parallel duplicate is ignored); inside one `$transaction` the counter is incremented and the order inserted, so a number is only consumed by a saved order (no gaps). Mongo aborts concurrent transactions on the same counter with a write conflict (P2034); the whole transaction is retried with jittered backoff (up to 60 attempts). If retries ever run out the client gets 409 and can resend with the same key.
+5. `createdByName` = the cashier's active StaffProfile name at sale time.
+
+**Decisions (docs updated)**
+- `idempotencyKey` is **required** in the schema: the server generates `srv_<uuid>` when the client sends no header. Reason: a Mongo unique index treats every null as equal (T05 lesson) and Prisma can't declare a sparse index, so `@@unique([branchId, idempotencyKey])` with nulls would allow one key-less order per branch. Header format `[A-Za-z0-9_-]{8,100}` (else 422). A replay returns the original order even if the body differs; the key is not returned in the DTO.
+- `customerPhone`: absent, `""`, whitespace or `null` → stored `null` (never blocks a sale). Text that isn't a phone at all (e.g. "call me") → 422 so the cashier can fix the typo; the pattern is lenient (`+`, digits, spaces, dashes, brackets, 3–20 chars).
+- `payments`: 1–4 entries, **each method at most once**; amounts are integers 1…10,000,000,000 poisha.
+- List: `from` inclusive, `to` exclusive (ISO with offset); `q` matches the receipt number (any case) or part of the phone; newest first; `pageSize` ≤ 100.
+- Void/refund: atomic `PAID →` transition (`updateMany` filtered by status), so of simultaneous requests exactly one wins (others 409 `INVALID_TRANSITION`). Reason trimmed 3–300. Allowed on archived branches (history). ADMIN → 403 on create/list/void; ADMIN may `GET /orders/:id` and refund any order of the tenant at any age.
+
+**Verification**
+- `npm test` → **122 passed** (96 before + 26 new); typecheck, lint, prettier, build clean.
+- Required scenarios, each an automated test in `tests/orders.test.ts`: totals + snapshots; phone absent/empty/null; every method; CASH+BKASH split; under/over/zero/negative/float → 422; client price/total/status fields → 422 (`.strict()`); inactive item 422; other-tenant item 404; archived branch 409; cross-branch 403; ADMIN/SUPER_ADMIN create 403; **DC-3** (price, name and switch-off after the sale leave the order unchanged); **R-ST-4** (transfer + rename the cashier: the old order keeps branch Gulshan and the original name; new sales go to Banani as `…-000001`); **50 parallel checkouts → 1…50, unique**; per-branch sequences `GUL-000001/2`, `BAN-000001`, growth past 6 digits (`BAN-1000000`); void/refund reasons, PAID-only, terminal, one-of-three simultaneous voids wins; ADMIN refund on an archived branch and a 2025 order; ADMIN void 403; no DELETE/PATCH/PUT (404); idempotent replay (sequential and 3 parallel requests → one order).
+- Concurrency stability: the receipt/idempotency/simultaneous tests ran **10 times in a row, all green** (5–8 s each). Mutation check: with retries disabled, 49 of 50 parallel checkouts failed (409), so the test really exercises write conflicts.
+- No UI in this task; no live app run needed.
+
+**Also fixed**
+- `tests/global-setup.ts`: `prisma db push` ran via `execSync`, which blocks the event loop while `mongod` (a child of the same process) writes logs; with the two new collections the log pipe filled and the push hung forever. Now runs async (`execFile` + `await`, 120 s timeout). See notes.
+
+**Follow-ups**
+- T09: implement `resolveAdvanceCredit`; if an advance covers the whole bill, `payments` (min 1, amount > 0) needs revisiting.
+- T08: send an `Idempotency-Key` per checkout attempt; a 409 after retries means "try again with the same key".

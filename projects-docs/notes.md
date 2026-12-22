@@ -38,6 +38,9 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 - Money formatting: use `Intl.NumberFormat('en-BD')` with manual `৳` prefix for consistent output.
 
 ## Lessons learned
+- **T07 — never `execSync` next to mongodb-memory-server:** `mongod` is a child of the test process; `execSync` blocks the event loop so nobody drains mongod's log pipe, and once it fills (more collections/indexes → more log lines) mongod stalls and `prisma db push` hangs with 0 % CPU. `tests/global-setup.ts` now awaits `execFile`. Same rule for any helper script that starts a `MongoMemoryReplSet` and then runs a child process.
+- **T07 — concurrent Mongo transactions on one document** fail fast with a write conflict (Prisma P2034, mapped to 409), they don't wait. Gap-free counters need the whole transaction retried with jittered backoff (`withConflictRetry` in `orders.service.ts`); keep the transaction short (increment + insert only).
+- **T07 — optional unique fields again:** `Order.idempotencyKey` is required and server-filled when absent (see T05 lesson on null in unique indexes).
 - **T06 — tables routes live under two prefixes** (`/branches/:branchId/tables`, `/tables/:id`), so the tables router is mounted at `/api/v1` just before the branches router. The branches router has no `/:id/tables` route and applies roles per route, so today the order makes no difference. It is deliberate: if `branchRoutes` ever gains a router-level `requireRole('ADMIN')`, tables mounted after it would answer COUNTER table requests with 403. Keep tables first.
 - **T06 — money input:** parse taka text as a string (`parseTaka`), never `Math.round(parseFloat(x) * 100)`; the form keeps the price as text and converts on submit, so react-hook-form/zod input and output types stay the same.
 - **T06 — `PageProps<'/new/route'>`** fails typecheck until Next regenerates route types: run `npx next typegen` (or `next dev`/`build`) after adding a page.

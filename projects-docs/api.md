@@ -58,11 +58,13 @@ Rules: code trimmed + upper-cased, `^[A-Z0-9][A-Z0-9 -]{0,11}$`; capacity intege
 ### Orders / POS (CO own branch only — spec §3 gives POS, receipts, void/refund to COUNTER)
 | | | |
 | --- | --- | --- |
-| `POST /branches/:branchId/orders` | CO | Body `{items:[{menuItemId,quantity}], payments:[{method,amount}], customerPhone?, bookingId?}`. Server snapshots, totals, numbers. 422 `PAYMENT_MISMATCH`/`ITEM_INACTIVE`; 409 `BRANCH_ARCHIVED` |
-| `GET /branches/:branchId/orders?from&to&status&q&page` | CO | `q` = receipt no / phone |
+| `POST /branches/:branchId/orders` | CO | Body `{items:[{menuItemId,quantity}], payments:[{method,amount}], customerPhone?, bookingId?}` (`.strict()`: no prices/totals from the client). Optional header `Idempotency-Key` (`[A-Za-z0-9_-]{8,100}`): a replay returns the stored order with **200** (new order 201). Server merges duplicate items, snapshots name + price, totals, numbers. 422 `PAYMENT_MISMATCH` (`details[0].message` "Expected <due>, received <paid>") / `ITEM_INACTIVE` (one detail per item) / `VALIDATION_ERROR`; 404 unknown item or booking; 409 `BRANCH_ARCHIVED`; 409 `CONFLICT` if write-conflict retries run out (resend with the same key) |
+| `GET /branches/:branchId/orders?from&to&status&q&page&pageSize` | CO | newest first, paged (`meta`); `from` inclusive / `to` exclusive (ISO with offset); `q` = receipt no (any case) or part of the phone |
 | `GET /orders/:id` | CO (own branch), AD (to refund / view) | full order incl. snapshots and receipt branding data |
-| `POST /orders/:id/void` `{reason}` | CO (own branch) | PAID→VOIDED |
+| `POST /orders/:id/void` `{reason}` | CO (own branch); AD → 403 | PAID→VOIDED; reason trimmed 3–300; otherwise 409 `INVALID_TRANSITION`; stores reason, actor, time |
 | `POST /orders/:id/refund` `{reason}` | CO (own branch), **AD (any branch of tenant, any time)** | PAID→REFUNDED |
+
+Payments: 1–4 entries, each method at most once, integer amount > 0. `customerPhone`: absent/""/null → null; non-phone text → 422. Order JSON: `id, branchId, receiptNo, receiptSeq, status, customerPhone, items[{menuItemId,name,unitPrice,quantity,lineTotal}], payments[{method,amount}], subtotal, total, advanceCredit, bookingId, createdById, createdByName, statusReason, statusChangedAt, statusChangedById, createdAt`; `GET /orders/:id` adds `branch{id,name,address,phone}`. No PUT/PATCH/DELETE on orders.
 
 Receipt view data = `GET /orders/:id` plus public tenant branding and branch name/address (receipt is rendered client-side, print CSS).
 
