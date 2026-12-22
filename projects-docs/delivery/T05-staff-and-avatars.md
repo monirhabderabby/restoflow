@@ -1,6 +1,6 @@
 # T05 — Staff & profiles, transfer, avatar upload
 
-**Status:** DONE (avatar upload to EdgeStore not exercised: needs keys, same as T02) · **Depends on:** T04 · **Size:** M
+**Status:** DONE · **Depends on:** T04 · **Size:** M
 
 ## Objective
 Admin manages staff: `COUNTER` (login) and `GENERAL` (roster only), edits profiles incl. EdgeStore avatar, transfers staff between branches without altering history.
@@ -38,7 +38,7 @@ Global DoD.
 ## Deliverables
 Staff module, UI, EdgeStore route, tests.
 ## Completion log
-**2026-12-22 — DONE.** One manual check remains: a real avatar upload (EdgeStore keys required, as in T02).
+**2026-12-22 — DONE.** Avatar upload verified with real EdgeStore keys the same day (see addendum).
 
 **Built**
 - Backend: `StaffProfile` + `StaffTransfer` models (back-relations on `Tenant`, `User`, `Branch`); `modules/staff/*` (`GET /staff` filters `branchId`/`type`/`status` + pagination, `GET /staff/:id` with transfer history, `POST`, `PATCH`, `POST /:id/transfer`, `/activate`, `/deactivate`, `/reset-password`). COUNTER create = `User` + profile in one transaction; GENERAL = profile only. Transfer is a conditional update (`id + old branchId`) plus history row in one transaction, so concurrent transfers can't both record. Deactivate toggles `User.isActive` with the profile.
@@ -56,7 +56,7 @@ Staff module, UI, EdgeStore route, tests.
 - COUNTER logs in at the counter shell — ✔ (live: `/counter`, name shown; API test for `/me`).
 - GENERAL has no credentials path — ✔ (no `User` row by construction; 422 if credentials sent; UI hides fields; login attempt 401).
 - Transfer works with history entry — ✔ (API test + live drawer).
-- Avatar uploads and displays — **partly**: the upload route, bucket, ADMIN gate and URL allowlist are in place and tested (API accepts EdgeStore https URLs only; the UI renders the stored URL), but a real upload needs `EDGESTORE_ACCESS_KEY/SECRET_KEY` (`/api/edgestore/init` → 500 "Missing …" without them, as in T02). PO manual check: set the keys in `restaurant-web/.env.local`, upload a photo in the staff sheet.
+- Avatar uploads and displays — ✔ (addendum below). Originally **partly**: the upload route, bucket, ADMIN gate and URL allowlist are in place and tested (API accepts EdgeStore https URLs only; the UI renders the stored URL), but a real upload needs `EDGESTORE_ACCESS_KEY/SECRET_KEY` (`/api/edgestore/init` → 500 "Missing …" without them, as in T02). PO manual check: set the keys in `restaurant-web/.env.local`, upload a photo in the staff sheet.
 
 **Deviations / additions (docs updated)**
 - `StaffProfile.userId` is **not** `@unique` (Mongo unique indexes treat all nulls as equal, which allowed only one GENERAL in the whole DB — caught by a test). Plain index; one profile per COUNTER user is guaranteed by the create transaction. `User.staff` is therefore `StaffProfile[]`. database.md updated.
@@ -64,3 +64,7 @@ Staff module, UI, EdgeStore route, tests.
 - Reset password does not end sessions already open (JWT has no version); deactivation does, because the user row is checked every request. Noted in notes.md.
 - `/security-review` skill could not run (it diffs `origin/HEAD`, unset in this clone, and work is uncommitted); a manual review of the auth + staff diff was done instead and added the tenant match in `resolveStaffLink`.
 - Order-history immutability after transfer (R-ST-4) is completed in T07, as planned.
+
+**Addendum (2026-12-22) — avatar upload + `.env.example`**
+- With the PO's EdgeStore keys (in git-ignored `restaurant-web/.env.local`; Next reported "Environments: .env.local, .env"): headless Chrome created a GENERAL with a photo through the staff sheet → `/api/edgestore/init` 200, `request-upload` 200, URL on `files.edgestore.dev` under `staffAvatars`, image GET 200 `image/png`; saved, and the avatar renders 256×256 in the list and the drawer; changing the photo in the edit sheet and saving works. Anonymous `request-upload` → 401 (ADMIN gate).
+- `.env.example` written for backend, super-admin and restaurant-web (placeholders only), closing the item deferred in T00/T03. The two app `.gitignore` files ignored `.env*` including `.env.example`; added `!.env.example` (real `.env*` stay ignored, checked with `git check-ignore`).
