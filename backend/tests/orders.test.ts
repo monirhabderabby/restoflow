@@ -218,7 +218,7 @@ describe('POST /branches/:branchId/orders (checkout)', () => {
     expect(res.body.error.code).toBe('BRANCH_ARCHIVED');
   });
 
-  it('bookingId: unknown booking is 404 until bookings exist (T09 hook)', async () => {
+  it('bookingId: unknown booking is 404', async () => {
     const { counter, branchId, kacchi } = await setup();
     const res = await sell(counter, branchId, {
       items: [{ menuItemId: kacchi.id, quantity: 1 }],

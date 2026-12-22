@@ -1,6 +1,6 @@
-import { CalendarDaysIcon } from 'lucide-react';
-import { PlaceholderPage } from '@/components/shared/placeholder-page';
+import { BookingsView } from '@/features/bookings/components/bookings-view';
 
+/** Counter Bookings tab: day timeline per table (T09). */
 export default function Page() {
-  return <PlaceholderPage title="Bookings" icon={CalendarDaysIcon} task="T09" />;
+  return <BookingsView />;
 }

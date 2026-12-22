@@ -21,6 +21,7 @@ export function PaymentSheet({
   open,
   onOpenChange,
   total,
+  credit = 0,
   pending,
   error,
   onConfirm,
@@ -28,6 +29,8 @@ export function PaymentSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   total: number;
+  /** Booking advance taken off the bill (Q-001); payments cover total − credit. */
+  credit?: number;
   pending: boolean;
   error: string | null;
   onConfirm: (payments: OrderPayment[]) => void;
@@ -38,11 +41,20 @@ export function PaymentSheet({
         <SheetHeader>
           <SheetTitle className="text-xl">Take payment</SheetTitle>
           <SheetDescription>
-            Total <MoneyText minor={total} className="font-semibold text-foreground" />. Split across methods if needed.
+            {credit > 0 ? (
+              <>
+                Bill <MoneyText minor={total} className="text-foreground" /> − advance <MoneyText minor={credit} className="text-foreground" /> ={' '}
+                <MoneyText minor={total - credit} className="font-semibold text-foreground" /> to pay.
+              </>
+            ) : (
+              <>
+                Total <MoneyText minor={total} className="font-semibold text-foreground" />. Split across methods if needed.
+              </>
+            )}
           </SheetDescription>
         </SheetHeader>
-        {/* Keyed by total so a changed cart always starts from empty rows. */}
-        <PaymentForm key={total} total={total} pending={pending} error={error} onConfirm={onConfirm} />
+        {/* Keyed by the amount due so a changed cart always starts from empty rows. */}
+        <PaymentForm key={`${total}-${credit}`} total={total - credit} pending={pending} error={error} onConfirm={onConfirm} />
       </SheetContent>
     </Sheet>
   );
@@ -72,7 +84,12 @@ function PaymentForm({
         if (summary.canConfirm && !pending) onConfirm(summary.payments);
       }}
     >
-      {PAYMENT_METHODS.map((method) => {
+      {total === 0 && (
+        <p className="flex items-center gap-2 rounded-[10px] border border-herb/40 bg-herb/12 px-4 py-3 text-sm font-medium text-herb">
+          <CheckCircle2Icon className="size-4" aria-hidden /> The booking advance covers the whole bill. Nothing to collect.
+        </p>
+      )}
+      {total > 0 && PAYMENT_METHODS.map((method) => {
         const invalid = summary.invalid.includes(method);
         const id = `pay-${method}`;
         return (

@@ -29,6 +29,9 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 | A-10 | Tenant `isActive=false` blocks login for that tenant's users | Super-admin hygiene; no UI beyond a toggle in T02 |
 | A-11 | Refunds/voids record state only; no money movement or payment-gateway reversal | Non-goal NG-1 |
 | A-12 | Counter user sees receipt reprint for own branch orders any time | Receipt view requirement |
+| A-13 | Booking window rules: start may be up to 5 min in the past (typing at the door), at most 1 year ahead; a booking lasts at most 12 h | Guards against typos; spec silent (T09) |
+| A-14 | A booking advance can be credited only once the guests are **SEATED** (seated bookings can't be cancelled, A-05, so a fee can never be both returned and credited); one PAID order per advance; voiding/refunding that order frees it again | Q-001 + Q-004 consistency (T09) |
+| A-15 | Booking day views use the tenant's business day (cutoff hour), so a 1 am booking shows under the evening before; COUNTER may read `GET /tenant/settings` for this | Same rule as finance (T09) |
 
 ## Technical considerations
 
@@ -38,6 +41,9 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 - Money formatting: use `Intl.NumberFormat('en-BD')` with manual `৳` prefix for consistent output.
 
 ## Lessons learned
+- **T09 — sticky column inside an overflowing grid:** a `position: sticky` grid cell is limited by the grid box, which is only as wide as the scroller unless told otherwise; once scrolled further than that, the "sticky" table names scroll away. Give the grid `w-max`.
+- **T09 — Base UI Select in jsdom:** a bare `fireEvent.click` on an option does nothing; send pointerdown → mousedown → pointerup → mouseup → click (helper `choose()` in the POS and bookings tests).
+- **T09 — the table-touch lock really matters:** with the `lockVersion` bump removed, 20 parallel creates for one slot all succeeded (20 × 201). With it, exactly 1 × 201 + 19 × 409, ten runs in a row. The same "touch one shared document, retry on write conflict" pattern now lives in `src/lib/conflict-retry.ts` (orders + bookings) and also guards a booking advance used by two checkouts at once.
 - **T08 — Next keeps visited pages alive** (cacheComponents uses React Activity): leaving `/counter` and coming back keeps component state such as the category filter. Reset view state explicitly when a flow ends (POS resets category + search after a sale).
 - **T08 — Base UI `Button render={<Link/>}`** gets `role="button"`, and `autoFocus` on it did nothing; focus with a ref + `useEffect`.
 - **T08 — double-tap guard:** a React `isPending` flag updates too late to stop a second tap; a synchronous `useRef` flag does. The server `Idempotency-Key` is the real protection (one key per sale attempt, reused on retry).

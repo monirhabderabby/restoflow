@@ -367,11 +367,13 @@ describe('/tenant/settings', () => {
     }
   });
 
-  it('401 without session; 403 for COUNTER', async () => {
+  it('401 without session; COUNTER may read (T09) but not change it', async () => {
     expect((await request(app).get(S)).status).toBe(401);
     const t = await makeTenant();
     const counter = await sessionFor('COUNTER', t.id);
-    expect((await request(app).get(S).set(counter.headers)).status).toBe(403);
+    const read = await request(app).get(S).set(counter.headers);
+    expect(read.status).toBe(200);
+    expect(read.body.data).toEqual({ cutoffHour: 4 });
     expect((await request(app).patch(S).set(counter.headers).send({ cutoffHour: 5 })).status).toBe(
       403,
     );

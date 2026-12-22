@@ -17,6 +17,10 @@ export type DraftSummary = {
   canConfirm: boolean;
 };
 
+/**
+ * `total` is the amount due (bill minus any booking advance). Due 0 (an advance covers the
+ * whole bill) confirms with no payment rows; otherwise at least one row must cover it exactly.
+ */
 export function summarise(total: number, draft: PaymentDraft): DraftSummary {
   const payments: OrderPayment[] = [];
   const invalid: PaymentMethod[] = [];
@@ -29,7 +33,7 @@ export function summarise(total: number, draft: PaymentDraft): DraftSummary {
   }
   const paid = payments.reduce((n, p) => n + p.amount, 0);
   const remaining = total - paid;
-  return { paid, remaining, invalid, payments, canConfirm: total > 0 && remaining === 0 && invalid.length === 0 && payments.length > 0 };
+  return { paid, remaining, invalid, payments, canConfirm: total >= 0 && remaining === 0 && invalid.length === 0 && (total === 0 || payments.length > 0) };
 }
 
 /** "Fill remaining" on one row: that row takes whatever is still unpaid (other rows unchanged). */

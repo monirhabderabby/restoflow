@@ -75,14 +75,16 @@ export function Receipt({ order, branding }: { order: OrderDetail; branding: Bra
       <dl className="grid grid-cols-[1fr_auto] gap-x-3 border-b border-dashed py-3">
         <dt className="text-ink-muted">Subtotal</dt>
         <dd className="text-right">{formatMoney(order.subtotal)}</dd>
-        {order.advanceCredit > 0 && (
-          <>
-            <dt className="text-ink-muted">Advance paid</dt>
-            <dd className="text-right">−{formatMoney(order.advanceCredit)}</dd>
-          </>
-        )}
         <dt className="text-base font-bold">Total</dt>
         <dd className={cn('text-right text-base font-bold', reversed && 'line-through')}>{formatMoney(order.total)}</dd>
+        {order.advanceCredit > 0 && (
+          <>
+            <dt className="text-ink-muted">Booking advance</dt>
+            <dd className="text-right">−{formatMoney(order.advanceCredit)}</dd>
+            <dt className="font-semibold">Balance paid</dt>
+            <dd className="text-right font-semibold">{formatMoney(order.total - order.advanceCredit)}</dd>
+          </>
+        )}
       </dl>
 
       <dl className="grid grid-cols-[1fr_auto] gap-x-3 pt-3 text-xs">

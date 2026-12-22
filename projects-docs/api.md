@@ -30,7 +30,7 @@ Base path `/api/v1`. JSON only. Auth: httpOnly cookie `rf_token` (or `Authorizat
 | `PATCH /tenants/:id` `{isActive}` | SA | suspend/reactivate (A-10) |
 | `POST /tenants/:id/admin` `{email,password}` | SA | creates first ADMIN; 409 if tenant already has one or email taken. Password ≥10 chars, hashed; never returned |
 | `GET /tenants/:id/branding` | PUB | `{name,logoUrl,hqAddress,slogan}` only |
-| `GET /tenant/settings` | AD | `{cutoffHour}` of own tenant (added in T04 for the Settings page) |
+| `GET /tenant/settings` | AD, CO (read-only, T09) | `{cutoffHour}` of own tenant (added in T04 for the Settings page; COUNTER reads it to know the business day for bookings) |
 | `PATCH /tenant/settings` `{cutoffHour}` | AD | own tenant business-day cutoff (integer 0–23); returns `{cutoffHour}` |
 
 ### Branches (AD)
@@ -68,8 +68,19 @@ Payments: 1–4 entries, each method at most once, integer amount > 0. `customer
 
 Receipt view data = `GET /orders/:id` plus public tenant branding and branch name/address (receipt is rendered client-side, print CSS).
 
-### Bookings (CO own branch only)
-`POST /branches/:branchId/bookings` `{tableId,customerName,customerPhone,partySize?,startAt,endAt?,fee?:{type,amount},notes?}` · `GET /branches/:branchId/bookings?date&status&tableId` · `PATCH /bookings/:id` (reschedule/table/notes; re-checks overlap; only while `BOOKED`) · `POST /bookings/:id/seat` · `POST /bookings/:id/complete` · `POST /bookings/:id/cancel` `{reason}` · `GET /bookings/:id`.
+### Bookings (CO own branch only; AD / SA → 403, A-08) — implemented T09
+
+| Endpoint | Notes |
+| --- | --- |
+| `POST /branches/:branchId/bookings` `{tableId, customerName, customerPhone, partySize?, startAt, endAt?, fee?:{type: ADVANCE\|CHARGE, amount}, notes?}` | 201. `.strict()`. Name + phone required (A-07). Times ISO with offset. No `endAt` → +90 min. `endAt > startAt`, ≤ 12 h, start ≥ now − 5 min and ≤ 1 year ahead (A-13) → else 422. Fee type and amount together (amount integer poisha > 0) and sets `fee.collectedAt`. Table must be this branch's (other branch / tenant → 404) and in use (422 `tableId`). Archived branch → 409 `BRANCH_ARCHIVED`. Overlap with a BOOKED/SEATED booking on the table → 409 `BOOKING_CONFLICT`, `message` = `details[0].message` = "Table T4 is booked 22 Dec, 7:00 pm – 8:30 pm" (Dhaka time, `path: startAt`). Touching windows (end == start) are allowed. |
+| `GET /branches/:branchId/bookings?date=YYYY-MM-DD&status?&tableId?` | Bookings overlapping that **business day** (cutoff hour, A-15), ordered by start; unpaged (≤ 500). `date` required; unknown params → 422. |
+| `GET /bookings/:id` | Booking DTO. Another branch → 403, other tenant → 404. |
+| `PATCH /bookings/:id` `{tableId?, customerName?, customerPhone?, partySize?\|null, startAt?, endAt?, notes?\|null}` | Only while `BOOKED` (else 409 `INVALID_TRANSITION`); fee is not editable (unknown key → 422). A new start without an end keeps the length. Moving time/table re-runs the overlap check excluding itself. Archived branch → 409. |
+| `POST /bookings/:id/seat` · `/complete` · `/cancel` `{reason}` | `BOOKED→SEATED` (`seatedAt`), `SEATED→COMPLETED` (`completedAt`), `BOOKED→CANCELLED` (`cancelledAt`, `cancelReason` 3–300 chars; any fee gets `returnedAt` = now, Q-004). Anything else → 409 `INVALID_TRANSITION`; of two simultaneous transitions one wins. Allowed on archived branches. |
+
+Booking DTO: `id, branchId, tableId, tableCode, customerName, customerPhone, partySize, startAt, endAt, status, fee {type, amount, collectedAt, returnedAt} | null, notes, createdById, seatedAt, completedAt, cancelledAt, cancelReason, advanceAppliedTo {orderId, receiptNo} | null, createdAt`. No DELETE.
+
+**Advance credit at checkout (Q-001, T09):** `POST /branches/:branchId/orders` with `bookingId`: the booking must be this branch's (else 404), `SEATED` (else 422 `bookingId`), with an `ADVANCE` fee not returned (else 422), and not already used by a PAID order (else 409 `CONFLICT` "This advance was already used on GUL-000123"). `advanceCredit = min(advance, total)`; payments must equal `total − advanceCredit` and may be **empty when that is 0**. Two checkouts using one advance at once → one 201, one 409. Voiding or refunding that order frees the advance.
 
 ### Finance (AD only)
 `GET /finance/summary?branchId=<id|all>&period=day|week|month&date=YYYY-MM-DD` →
@@ -101,6 +112,7 @@ Archived branches remain valid `branchId` values.
 | Orders read / void | ✘ | ✘ (read-by-id only for refund) | own branch | — |
 | Order refund | ✘ | ✔ any branch, no time limit | own branch | — |
 | Bookings | ✘ | ✘ | own branch | — |
+| Tenant settings (cutoff) | ✘ | read + change | read (T09) | — |
 | Finance | ✘ | ✔ | ✘ | — |
 
 > Spec §3 gives POS, bookings and receipts to COUNTER only, so ADMIN gets none of them. **PO decision (Q-005): ADMIN may additionally issue refunds at any time.** Otherwise ADMIN sees sales through finance only. `PATCH /tenant/settings` (cutoff hour) for ADMIN is an assumption (A-04) — spec says "configurable" without naming who configures it.

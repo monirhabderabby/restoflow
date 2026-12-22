@@ -45,9 +45,9 @@ const customerPhone = z
 export const createOrderSchema = z
   .object({
     items: z.array(itemLine).min(1, 'Add at least one item').max(100),
+    // May be empty only when a booking advance covers the whole bill (checked in the service).
     payments: z
       .array(payment)
-      .min(1, 'Add at least one payment')
       .max(4)
       .refine(
         (ps) => new Set(ps.map((p) => p.method)).size === ps.length,

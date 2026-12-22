@@ -34,6 +34,8 @@ export type CheckoutBody = {
   items: { menuItemId: string; quantity: number }[];
   payments: OrderPayment[];
   customerPhone?: string;
+  /** A SEATED booking whose ADVANCE comes off the bill (Q-001). */
+  bookingId?: string;
 };
 
 export type OrderSearch = {

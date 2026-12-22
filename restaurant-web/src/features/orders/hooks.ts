@@ -15,7 +15,11 @@ export function useCheckout() {
   return useMutation({
     mutationFn: ({ branchId, body, key }: { branchId: string; body: api.CheckoutBody; key: string }) =>
       api.checkout(branchId, body, key),
-    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: KEY });
+      // A used booking advance leaves the "Advance from booking" list.
+      void qc.invalidateQueries({ queryKey: ['bookings'] });
+    },
   });
 }
 

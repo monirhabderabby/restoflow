@@ -21,8 +21,41 @@ function mockApi(handler: Handler) {
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
-const read = (url: string, menu: unknown[] = [kacchi, borhani], b: unknown = branch) =>
-  url.endsWith('/auth/me') ? { status: 200, body: { data: me } } : url.includes('/branches/') ? { status: 200, body: { data: b } } : { status: 200, body: { data: menu } };
+const read = (url: string, menu: unknown[] = [kacchi, borhani], b: unknown = branch, bookings: unknown[] = []) => {
+  const data = url.endsWith('/auth/me')
+    ? me
+    : url.endsWith('/tenant/settings')
+      ? { cutoffHour: 4 }
+      : url.includes('/bookings')
+        ? bookings
+        : url.includes('/branches/')
+          ? b
+          : menu;
+  return { status: 200, body: { data } };
+};
+
+/** A seated booking at T4 with an unused ৳200 advance (Q-001). */
+const seated = {
+  id: 'bk1',
+  branchId: 'b1',
+  tableId: 't4',
+  tableCode: 'T4',
+  customerName: 'Karim',
+  customerPhone: '01711-000000',
+  partySize: 4,
+  startAt: '2026-12-22T13:00:00Z',
+  endAt: '2026-12-22T14:30:00Z',
+  status: 'SEATED',
+  fee: { type: 'ADVANCE', amount: 20000, collectedAt: '2026-12-22T10:00:00Z', returnedAt: null },
+  notes: null,
+  createdById: 'u1',
+  seatedAt: '2026-12-22T13:05:00Z',
+  completedAt: null,
+  cancelledAt: null,
+  cancelReason: null,
+  advanceAppliedTo: null,
+  createdAt: '2026-12-22T10:00:00Z',
+};
 
 function renderPos() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -33,6 +66,15 @@ function renderPos() {
   );
 }
 const cart = () => screen.getByRole('complementary', { name: 'Cart' });
+
+/** Base UI Select items react to the full pointer sequence, not a bare click (jsdom). */
+function choose(option: HTMLElement) {
+  fireEvent.pointerDown(option, { pointerType: 'mouse', button: 0 });
+  fireEvent.mouseDown(option, { button: 0 });
+  fireEvent.pointerUp(option, { pointerType: 'mouse', button: 0 });
+  fireEvent.mouseUp(option, { button: 0 });
+  fireEvent.click(option, { button: 0 });
+}
 
 beforeEach(() => window.sessionStorage.clear());
 afterEach(() => {
@@ -147,5 +189,45 @@ describe('PosView', () => {
     renderPos();
     expect(await screen.findByRole('alert')).toHaveTextContent('Gulshan is archived');
     expect(screen.getByRole('button', { name: 'Add Kacchi, ৳450.00' })).toBeDisabled();
+  });
+
+  it('advance from a seated booking comes off the bill; the order carries bookingId', async () => {
+    const fetchMock = mockApi((url, init) =>
+      init?.method === 'POST' ? { status: 201, body: { data: { id: 'o2' } } } : read(url, undefined, undefined, [seated]),
+    );
+    renderPos();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Kacchi, ৳450.00' }));
+    fireEvent.click(await within(cart()).findByRole('combobox', { name: 'Advance from booking' }));
+    choose(await screen.findByRole('option', { name: 'T4 · Karim · ৳200.00' }));
+    expect(within(cart()).getByText('To pay')).toBeInTheDocument();
+    fireEvent.click(within(cart()).getByRole('button', { name: 'Charge ৳250.00' }));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Fill remaining with Cash' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Confirm ৳250.00' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/counter/orders/o2?sold=1'));
+    const post = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST') as [string, RequestInit];
+    expect(JSON.parse(String(post[1].body))).toEqual({
+      items: [{ menuItemId: 'k', quantity: 1 }],
+      payments: [{ method: 'CASH', amount: 25000 }],
+      bookingId: 'bk1',
+    });
+  });
+
+  it('an advance larger than the bill: nothing to collect, confirm sends no payments', async () => {
+    const big = { ...seated, fee: { ...seated.fee, amount: 100000 } };
+    const fetchMock = mockApi((url, init) =>
+      init?.method === 'POST' ? { status: 201, body: { data: { id: 'o3' } } } : read(url, undefined, undefined, [big]),
+    );
+    renderPos();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Borhani, ৳80.50' }));
+    fireEvent.click(await within(cart()).findByRole('combobox', { name: 'Advance from booking' }));
+    choose(await screen.findByRole('option', { name: 'T4 · Karim · ৳1,000.00' }));
+    fireEvent.click(within(cart()).getByRole('button', { name: 'Charge ৳0.00' }));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByText(/covers the whole bill/)).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Confirm ৳0.00' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/counter/orders/o3?sold=1'));
+    const post = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST') as [string, RequestInit];
+    expect(JSON.parse(String(post[1].body))).toMatchObject({ payments: [], bookingId: 'bk1' });
   });
 });
