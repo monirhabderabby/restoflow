@@ -15,7 +15,8 @@
     "test": "vitest run",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
-    "db:local": "tsx scripts/local-mongo.ts"
+    "db:local": "tsx scripts/local-mongo.ts",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
