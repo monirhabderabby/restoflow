@@ -21,8 +21,7 @@ Multi-tenant restaurant management SaaS: Super Admin provisions restaurants; eac
 | [delivery/README.md](delivery/README.md) | Task board, dependency graph, global Definition of Done |
 | [notes.md](notes.md) | Architect's notebook: discoveries, assumptions (A-xx), lessons |
 | [question.md](question.md) | Open/answered business questions (Q-xxx) for the Product Owner |
-
-(`deployment.md` will be added in T11.)
+| [deployment.md](deployment.md) | Vercel deployment: three projects, env variables, API proxy for first-party cookies |
 
 ## Delivery status (mirror of [delivery/README.md](delivery/README.md))
 

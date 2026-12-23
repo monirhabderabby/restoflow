@@ -12,5 +12,5 @@
     "rootDir": ".",
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "tests", "scripts", "prisma", "vitest.config.ts"]
+  "include": ["index.ts", "src", "tests", "scripts", "prisma", "vitest.config.ts"]
 }
