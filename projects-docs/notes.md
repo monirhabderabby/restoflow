@@ -30,8 +30,9 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 | A-11 | Refunds/voids record state only; no money movement or payment-gateway reversal | Non-goal NG-1 |
 | A-12 | Counter user sees receipt reprint for own branch orders any time | Receipt view requirement |
 | A-13 | Booking window rules: start may be up to 5 min in the past (typing at the door), at most 1 year ahead; a booking lasts at most 12 h | Guards against typos; spec silent (T09) |
-| A-14 | A booking advance can be credited only once the guests are **SEATED** (seated bookings can't be cancelled, A-05, so a fee can never be both returned and credited); one PAID order per advance; voiding/refunding that order frees it again | Q-001 + Q-004 consistency (T09) |
+| A-14 | A booking advance can be credited only once the guests are **SEATED** (seated bookings can't be cancelled, A-05, so a fee can never be both returned and credited); one order per advance; voiding that order frees it again, refunding it pays the advance out (Q-006) | Q-001 + Q-004 consistency (T09, amended T10) |
 | A-15 | Booking day views use the tenant's business day (cutoff hour), so a 1 am booking shows under the evening before; COUNTER may read `GET /tenant/settings` for this | Same rule as finance (T09) |
+| A-16 | When a refunded order used only part of an advance (advance ৳1,000 on a ৳450 bill), the 80/20 split applies to the **whole** advance (৳800 back, ৳200 kept), not to the ৳450 credited | Literal reading of the Q-006 rule "keeps 20 % of the advance" (T10) |
 
 ## Technical considerations
 
@@ -41,6 +42,9 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 - Money formatting: use `Intl.NumberFormat('en-BD')` with manual `৳` prefix for consistent output.
 
 ## Lessons learned
+- **T10 — `aggregateRaw` speaks extended JSON:** filter with `{$oid}` / `{$date}`, and parse results with zod accepting a number or `{$numberLong}`. Mongo sums are 64-bit; a test with ৳60M in one day guards this.
+- **T10 — live checks without touching the developer's session:** open the app on `http://127.0.0.1:<port>` (API and `CORS_ORIGINS` too); cookies for `127.0.0.1` and `localhost` are separate. Build in a copy of `restaurant-web` without `.env*` so a running `next dev` is undisturbed.
+- **T10 — admin sidebar clipped on desktop (open, existed before T10):** in production CSS `md:w-14` (rem) sorts after `min-[1101px]:w-58` (px) and wins, so the sidebar stays 56 px wide with cut labels. Don't mix rem and px breakpoints on one property.
 - **T09 — sticky column inside an overflowing grid:** a `position: sticky` grid cell is limited by the grid box, which is only as wide as the scroller unless told otherwise; once scrolled further than that, the "sticky" table names scroll away. Give the grid `w-max`.
 - **T09 — Base UI Select in jsdom:** a bare `fireEvent.click` on an option does nothing; send pointerdown → mousedown → pointerup → mouseup → click (helper `choose()` in the POS and bookings tests).
 - **T09 — the table-touch lock really matters:** with the `lockVersion` bump removed, 20 parallel creates for one slot all succeeded (20 × 201). With it, exactly 1 × 201 + 19 × 409, ten runs in a row. The same "touch one shared document, retry on write conflict" pattern now lives in `src/lib/conflict-retry.ts` (orders + bookings) and also guards a booking advance used by two checkouts at once.

@@ -1,5 +1,8 @@
 import { api } from '@/lib/api-client';
 
+/** What goes back to the guest and what the restaurant keeps (Q-006), in poisha; from the server. */
+export type FeeRefund = { returned: number; kept: number };
+
 export type BookingStatus = 'BOOKED' | 'SEATED' | 'COMPLETED' | 'CANCELLED';
 export type BookingFeeType = 'ADVANCE' | 'CHARGE';
 
@@ -14,7 +17,7 @@ export type Booking = {
   startAt: string;
   endAt: string;
   status: BookingStatus;
-  fee: { type: BookingFeeType; amount: number; collectedAt: string | null; returnedAt: string | null } | null;
+  fee: { type: BookingFeeType; amount: number; collectedAt: string | null; returnedAt: string | null; refund: FeeRefund } | null;
   notes: string | null;
   createdById: string;
   seatedAt: string | null;

@@ -2,8 +2,8 @@
 
 Central navigation and status. Read this first after `CLAUDE.md`.
 
-**Phase:** Delivery · T00–T09 done; T10 (finance) next.
-**Last updated:** 2026-12-22
+**Phase:** Delivery · T00–T10 done; T11 (hardening & acceptance) next.
+**Last updated:** 2026-12-24
 
 ## What Restoflow is
 Multi-tenant restaurant management SaaS: Super Admin provisions restaurants; each restaurant runs its own `restaurant-web` deployment (tenant chosen by env) for Admin (branches, staff, menu, finance) and Counter staff (POS, receipts, void/refund, table bookings).
@@ -38,11 +38,11 @@ Multi-tenant restaurant management SaaS: Super Admin provisions restaurants; eac
 | [T07](delivery/T07-pos-backend.md) | POS backend | DONE |
 | [T08](delivery/T08-pos-ui-and-receipt.md) | POS UI & receipt | DONE |
 | [T09](delivery/T09-bookings.md) | Bookings | DONE |
-| [T10](delivery/T10-finance.md) | Finance statements | NOT STARTED |
+| [T10](delivery/T10-finance.md) | Finance statements | DONE |
 | [T11](delivery/T11-hardening-acceptance.md) | Hardening & acceptance | NOT STARTED |
 
 ## Open business questions
-Q-001 advance credit · Q-002 receipt scope · Q-003 week start · Q-004 fee on cancel · Q-005 void bucketing — all ANSWERED – applied (Q-004: fee always returned on cancel; Q-005: ADMIN may refund any time). No open questions. See [question.md](question.md).
+Q-001 advance credit · Q-002 receipt scope · Q-003 week start · Q-004 fee on cancel · Q-005 void bucketing · Q-006 advance refund charge — all ANSWERED – applied (Q-004: fee returned on cancel; Q-006: 20 % of a returned advance is kept; Q-005: ADMIN may refund any time). **Open: Q-007** (should Refund on paid orders stay?). See [question.md](question.md).
 
 ## Key decisions at a glance
 Three independent packages (no workspace) · integer poisha money · httpOnly-cookie JWT with per-request user load · scope via branch, `tenantId` only on Branch/User/StaffProfile/MenuItem · fixed +06:00 business-day math · table-lock serialisation for booking overlap · embedded immutable order snapshots. Details: [architecture.md §10](architecture.md).

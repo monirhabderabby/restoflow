@@ -222,30 +222,33 @@ model ReceiptCounter {
 
 /// Phone booking of one table for a time window (T09). Never deleted: CANCELLED / COMPLETED stay.
 model Booking {
-  id             String          @id @default(auto()) @map("_id") @db.ObjectId
-  branchId       String          @db.ObjectId
-  tableId        String          @db.ObjectId
-  customerName   String
-  customerPhone  String
-  partySize      Int?
-  startAt        DateTime
-  endAt          DateTime // exclusive; back-to-back bookings (end == next start) are allowed
-  status         BookingStatus   @default(BOOKED)
-  feeType        BookingFeeType?
-  feeAmount      Int? // poisha; set together with feeType or both null
-  feeCollectedAt DateTime?
-  feeReturnedAt  DateTime? // Q-004: a cancelled booking's fee is always returned
-  notes          String?
-  createdById    String          @db.ObjectId
-  seatedAt       DateTime?
-  completedAt    DateTime?
-  cancelledAt    DateTime?
-  cancelReason   String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  branch         Branch          @relation(fields: [branchId], references: [id])
-  table          DiningTable     @relation(fields: [tableId], references: [id])
+  id                String          @id @default(auto()) @map("_id") @db.ObjectId
+  branchId          String          @db.ObjectId
+  tableId           String          @db.ObjectId
+  customerName      String
+  customerPhone     String
+  partySize         Int?
+  startAt           DateTime
+  endAt             DateTime // exclusive; back-to-back bookings (end == next start) are allowed
+  status            BookingStatus   @default(BOOKED)
+  feeType           BookingFeeType?
+  feeAmount         Int? // poisha; set together with feeType or both null
+  feeCollectedAt    DateTime?
+  feeReturnedAt     DateTime? // set when the guest got the fee back (cancel, or refund of the order that used it)
+  // Q-006: poisha handed back (80 % of an ADVANCE, all of a CHARGE); the rest stays income.
+  feeReturnedAmount Int?
+  notes             String?
+  createdById       String          @db.ObjectId
+  seatedAt          DateTime?
+  completedAt       DateTime?
+  cancelledAt       DateTime?
+  cancelReason      String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  branch            Branch          @relation(fields: [branchId], references: [id])
+  table             DiningTable     @relation(fields: [tableId], references: [id])
 
   @@index([tableId, startAt, endAt])
   @@index([branchId, startAt])
+  @@index([branchId, feeCollectedAt])
 }

@@ -4,6 +4,7 @@ import { CalendarClockIcon, CheckCircle2Icon, PencilIcon, PhoneIcon, ReceiptText
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { MoneyText } from '@/components/shared/money-text';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -101,7 +102,7 @@ export function BookingDetailSheet({
                 <dd>{formatDhakaDateTime(booking.createdAt)}</dd>
               </dl>
 
-              {booking.status === 'SEATED' && booking.fee?.type === 'ADVANCE' && !booking.advanceAppliedTo && (
+              {booking.status === 'SEATED' && booking.fee?.type === 'ADVANCE' && !booking.fee.returnedAt && !booking.advanceAppliedTo && (
                 <p className="mx-4 rounded-[10px] border border-herb/40 bg-herb/12 px-3 py-2 text-sm text-herb">
                   When they pay, choose this booking under “Advance from booking” in New sale: {formatMoney(booking.fee.amount)} comes off the bill.
                 </p>
@@ -151,7 +152,7 @@ export function BookingDetailSheet({
   );
 }
 
-/** Second step for cancel: reason required (3+ characters); any fee is marked returned (Q-004). */
+/** Second step for cancel: reason required (3+ characters); the fee goes back, minus the 20 % kept from an advance (Q-004, Q-006). */
 function CancelDialog({ booking, onClose }: { booking: Booking | null; onClose: (done: boolean) => void }) {
   return (
     <Dialog open={booking !== null} onOpenChange={(o) => !o && onClose(false)}>
@@ -191,9 +192,20 @@ function CancelForm({ booking, onClose }: { booking: Booking; onClose: (done: bo
         <DialogTitle>Cancel this booking?</DialogTitle>
         <DialogDescription>
           Table {booking.tableCode} becomes free for {formatWindow(booking)}.
-          {booking.fee && ` The ${formatMoney(booking.fee.amount)} ${booking.fee.type === 'ADVANCE' ? 'advance' : 'charge'} is marked as returned: hand it back to the guest.`}
         </DialogDescription>
       </DialogHeader>
+      {booking.fee && (
+        <p className="mt-4 rounded-[10px] border bg-surface-sunken px-3 py-2 text-sm">
+          Hand back <MoneyText minor={booking.fee.refund.returned} className="font-semibold" /> to the guest.{' '}
+          {booking.fee.refund.kept > 0 ? (
+            <>
+              The restaurant keeps <MoneyText minor={booking.fee.refund.kept} /> (20%) of the <MoneyText minor={booking.fee.amount} /> advance.
+            </>
+          ) : (
+            `This is the full ${booking.fee.type === 'ADVANCE' ? 'advance' : 'charge'}.`
+          )}
+        </p>
+      )}
       <div className="my-4 space-y-1.5">
         <Label htmlFor="cancel-reason">Reason</Label>
         <Textarea

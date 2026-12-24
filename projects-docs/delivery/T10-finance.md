@@ -1,6 +1,6 @@
 # T10 — Branch financial statements
 
-**Status:** NOT STARTED · **Depends on:** T07, T09 · **Size:** M
+**Status:** DONE · **Depends on:** T07, T09 · **Size:** M
 
 ## Objective
 Admin finance summaries by branch (or all) and day/week/month with Asia/Dhaka business-day cutoff.
@@ -13,6 +13,9 @@ R-FIN-1..6, R-BR-2 (historical reports), R-ROLE-2, DC-4, DC-6. Answered: Q-003 S
 
 ## Scope
 **In:** `lib/time.ts` business-day math, finance module, Admin Finance + Overview UI. **Out:** exports/PDF, charts beyond the specified, per-staff reports, taxes.
+
+## PO decision to implement here (Q-006)
+Booking ADVANCE refund charge (confirmed by the PO): when a guest takes an advance back (booking cancelled, or an order that used the advance is refunded), the restaurant keeps 20 % of the advance and returns 80 % to the guest as money; the advance can never be credited again. See [question.md Q-006](../question.md). Touches `bookings.service` (cancel records returned 80 % / kept 20 %), `orders/advance-credit.ts` (a refunded order no longer frees the advance; voided still does, since that sale never happened), the cancel dialog / booking detail / receipt copy, and finance totals (kept 20 % = collected booking-fee income).
 
 ## Backend
 - `time.ts`: `businessDayRange(date, cutoffHour)`, `weekRange` (Saturday start default), `monthRange`; all return UTC `[from,to)`; pure + heavily unit-tested.
@@ -35,4 +38,26 @@ Global DoD.
 ## Deliverables
 Finance module, time lib, Finance UI.
 ## Completion log
-_(empty)_
+**2026-12-24 — DONE**
+
+**Built**
+- Backend: `modules/finance` (`GET /finance/summary`, ADMIN only); `periodWindow` / `businessDateOf` added to the existing `lib/business-day.ts` (instead of a new `lib/time.ts`); index `Booking(branchId, feeCollectedAt)`.
+- Q-006: `bookings/advance-refund.ts` (split), `Booking.feeReturnedAmount`; booking cancel and order refund record 80 % returned / 20 % kept; refund settles the booking in the order's transaction; only a void frees the advance.
+- restaurant-web: Finance and Overview pages, `StatCard`; refund dialog, cancel dialog, fee chip, booking form help and receipt show the split. Removed the now unused `PlaceholderPage`.
+
+**Decisions**
+- A-16: the split applies to the whole advance even if the bill used only part of it.
+- All order figures come from one aggregation pass, so a sale landing meanwhile can't make gross and payment totals disagree.
+
+**Verification**
+- backend: **177 passed** (153 + 24); typecheck, lint, build clean. restaurant-web: **130 passed** (28 files); typecheck, lint, `next build` clean.
+- DC-4: CASH+BKASH split, NAGAD+CARD and advance credits reconcile to gross. DC-6: void and refund through the API leave paid sales and appear in their own totals on the original sale's day.
+- Boundaries: 12:30 am with cutoff 4 → previous day, cutoff 0 → same day; 03:59:59.999 vs 04:00:00.000; Sat–Fri week; month edges; year change; leap February.
+- Q-006: 80/20 with rounding, CHARGE in full, capped advance, reuse rejected, void frees it, refund racing 5 re-checkouts never reuses the advance.
+- Scope: archived included, all = Σ branches, tenant isolation, COUNTER / SA 403, no token 401, other tenant 404, 422s.
+- Live (throwaway DB, about 650 seeded orders, production build, Chrome 1399 px and 606 px): day/week/month × all/one branch matched a separate recount from raw orders (6 of 6). A ৳900 sale with a ৳500 advance refunded by the admin: dialog "Hand back ৳800.00 … keeps ৳100.00", receipt shows returned/kept, booking fees show ৳200.00 (two kept shares).
+
+**Follow-ups**
+- Existing databases: run `npm run db:push` once for the new index (no data change needed; fees returned earlier count as returned in full).
+- T11: finance with 50k orders; Playwright for DC-4 / DC-6.
+- Admin sidebar is clipped on wide screens in production builds (existed before T10, see notes.md).

@@ -1,6 +1,5 @@
-import { LayoutDashboardIcon } from 'lucide-react';
-import { PlaceholderPage } from '@/components/shared/placeholder-page';
+import { OverviewView } from '@/features/finance/components/overview-view';
 
 export default function Page() {
-  return <PlaceholderPage title="Overview" icon={LayoutDashboardIcon} task="T10" />;
+  return <OverviewView />;
 }

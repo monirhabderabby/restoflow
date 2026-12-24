@@ -9,7 +9,13 @@ import { prisma } from '../../lib/prisma.js';
 import { assertBranchAccess } from '../../middleware/branchScope.js';
 import { withConflictRetry } from '../../lib/conflict-retry.js';
 import { assertBranchActive } from '../branches/branches.service.js';
-import { claimAdvance, resolveAdvanceCredit } from './advance-credit.js';
+import type { FeeRefund } from '../bookings/advance-refund.js';
+import {
+  advanceRefunds,
+  claimAdvance,
+  resolveAdvanceCredit,
+  returnAdvance,
+} from './advance-credit.js';
 import type { CreateOrderInput, ReasonInput, SearchOrdersInput } from './orders.schemas.js';
 
 export type OrderDto = {
@@ -31,6 +37,11 @@ export type OrderDto = {
   total: number;
   advanceCredit: number;
   bookingId: string | null;
+  /**
+   * Q-006, only for orders that used a booking advance: how the advance splits when the order is
+   * refunded (PAID: what would be handed back; REFUNDED: what was). Null otherwise.
+   */
+  advanceRefund: FeeRefund | null;
   createdById: string;
   createdByName: string;
   statusReason: string | null;
@@ -44,7 +55,7 @@ export type OrderDetailDto = OrderDto & {
   branch: { id: string; name: string; address: string; phone: string | null };
 };
 
-const toDto = (o: Order): OrderDto => ({
+const toDto = (o: Order, advanceRefund: FeeRefund | null): OrderDto => ({
   id: o.id,
   branchId: o.branchId,
   receiptNo: o.receiptNo,
@@ -63,6 +74,7 @@ const toDto = (o: Order): OrderDto => ({
   total: o.total,
   advanceCredit: o.advanceCredit,
   bookingId: o.bookingId,
+  advanceRefund,
   createdById: o.createdById,
   createdByName: o.createdByName,
   statusReason: o.statusReason,
@@ -70,6 +82,16 @@ const toDto = (o: Order): OrderDto => ({
   statusChangedById: o.statusChangedById,
   createdAt: o.createdAt,
 });
+
+async function toDtos(orders: Order[]): Promise<OrderDto[]> {
+  const refundOf = await advanceRefunds(orders);
+  return orders.map((o) => toDto(o, refundOf(o)));
+}
+
+async function single(order: Order): Promise<OrderDto> {
+  const refundOf = await advanceRefunds([order]);
+  return toDto(order, refundOf(order));
+}
 
 export const formatReceiptNo = (prefix: string, seq: number): string =>
   `${prefix}-${String(seq).padStart(6, '0')}`;
@@ -149,7 +171,7 @@ export async function checkout(
   // A retried request (double tap, network retry) returns the order it already created.
   if (clientKey) {
     const existing = await findByKey(branchId, clientKey);
-    if (existing) return { order: toDto(existing), replayed: true };
+    if (existing) return { order: await single(existing), replayed: true };
   }
   assertBranchActive(branch);
 
@@ -207,12 +229,12 @@ export async function checkout(
         { maxWait: 10_000, timeout: 10_000 },
       ),
     );
-    return { order: toDto(order), replayed: false };
+    return { order: await single(order), replayed: false };
   } catch (e) {
     // Two requests with the same key raced: the loser returns the winner's order.
     if (clientKey && isUniqueViolation(e)) {
       const existing = await findByKey(branchId, clientKey);
-      if (existing) return { order: toDto(existing), replayed: true };
+      if (existing) return { order: await single(existing), replayed: true };
     }
     throw e;
   }
@@ -274,7 +296,7 @@ export async function searchOrders(
     }),
     prisma.order.count({ where }),
   ]);
-  return { data: rows.map(toDto), meta: { page: query.page, pageSize: query.pageSize, total } };
+  return { data: await toDtos(rows), meta: { page: query.page, pageSize: query.pageSize, total } };
 }
 
 async function loadAccessibleOrder(ctx: RequestContext, id: string) {
@@ -294,7 +316,7 @@ export async function getOrder(ctx: RequestContext, id: string): Promise<OrderDe
   const order = await loadAccessibleOrder(ctx, id);
   const { branch } = order;
   return {
-    ...toDto(order),
+    ...(await single(order)),
     branch: { id: branch.id, name: branch.name, address: branch.address, phone: branch.phone },
   };
 }
@@ -306,7 +328,8 @@ type Transition = 'VOIDED' | 'REFUNDED';
 
 /**
  * PAID -> VOIDED | REFUNDED, terminal. The status check sits in the update filter so two
- * concurrent requests cannot both succeed. Archived branches still allow it (history only).
+ * concurrent requests cannot both succeed. A refund also pays out 80 % of a booking advance the
+ * order used (Q-006), in the same transaction. Archived branches still allow it (history only).
  */
 async function transition(
   ctx: RequestContext,
@@ -318,25 +341,34 @@ async function transition(
   if (ctx.role === 'ADMIN' && to === 'VOIDED')
     throw forbidden('Only counter staff can void orders');
   const order = await loadAccessibleOrder(ctx, id);
-  const updated = await prisma.order.updateMany({
-    where: { id: order.id, status: 'PAID' },
-    data: {
-      status: to,
-      statusReason: input.reason,
-      statusChangedAt: new Date(),
-      statusChangedById: ctx.userId,
-    },
-  });
-  if (updated.count === 0) {
-    throw new AppError(
-      409,
-      'INVALID_TRANSITION',
-      `Only paid orders can be ${to === 'VOIDED' ? 'voided' : 'refunded'}`,
-    );
-  }
-  const fresh = await prisma.order.findUnique({ where: { id: order.id } });
+  const fresh = await withConflictRetry(() =>
+    prisma.$transaction(
+      async (tx) => {
+        const now = new Date();
+        const updated = await tx.order.updateMany({
+          where: { id: order.id, status: 'PAID' },
+          data: {
+            status: to,
+            statusReason: input.reason,
+            statusChangedAt: now,
+            statusChangedById: ctx.userId,
+          },
+        });
+        if (updated.count === 0) {
+          throw new AppError(
+            409,
+            'INVALID_TRANSITION',
+            `Only paid orders can be ${to === 'VOIDED' ? 'voided' : 'refunded'}`,
+          );
+        }
+        if (to === 'REFUNDED' && order.bookingId) await returnAdvance(tx, order.bookingId, now);
+        return tx.order.findUnique({ where: { id: order.id } });
+      },
+      { maxWait: 10_000, timeout: 10_000 },
+    ),
+  );
   if (!fresh) throw notFound('Order not found');
-  return toDto(fresh);
+  return single(fresh);
 }
 
 export const voidOrder = (ctx: RequestContext, id: string, input: ReasonInput) =>

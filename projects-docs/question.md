@@ -55,3 +55,25 @@ Until answered, implementation uses the **Recommended** option, so no work is bl
 - **Alternatives:** Day of void/refund (cash-drawer view).
 - **My answer:** Use the **Recommended** option (report under the original sale's business day). **Additional requirement:** An Admin must be able to issue a refund at any time without time restrictions.
 - **Status:** ANSWERED – applied
+
+## Q-006 — What happens to a booking ADVANCE when the guest asks for their money back?
+- **Module:** Bookings / POS / Finance (T09 follow-up, T10)
+- **Context:** T09 security review: refunding an order that used a booking advance frees the whole advance for reuse, and Q-004 returns the whole fee when a booking is cancelled. Nothing stops a guest from booking with an advance and then taking it all back.
+- **Why it matters:** Decides how much of an advance is returned, how much the restaurant keeps, and what finance reports as collected booking fees.
+- **Question:** When a guest wants an advance back, is all of it returned?
+- **Recommended:** (architect) Free the advance only on void, not on refund.
+- **Alternatives:** Keep a percentage as a charge; leave as is.
+- **My answer:** "Refund korle 20% charge cost hisebe neya hobe." Only for booking advances (not other payments): "Keo refund caile advance takar upor 20% charge nite hobe. Jate keo advance table book kore refund na cay." Implement together with T10.
+- **PO confirmation (2026-12-23):** "Dhoro keo table booking diye cancel/refund caile. Taile 20% ami rakhbo 80% customer er booking money ferot diye dibo simple."
+- **Agreed rule:** applies to `ADVANCE` fees only (`CHARGE` and order payments unchanged). Whenever a guest takes a booking advance back — the booking is cancelled, or the order that used the advance is refunded — the restaurant keeps 20 % of the advance as a charge and returns 80 % to the guest as money. The advance is then used up: it can **not** be credited to another sale (reuse after refund is removed). Amends Q-004 for advances. The kept 20 % counts as collected booking-fee income in finance; computed in poisha, rounded half up.
+- **Status:** ANSWERED – applied (T10)
+
+## Q-007 — Should the Refund action on paid orders stay?
+- **Module:** POS / Orders / Bookings (T07, T08, T10)
+- **Context:** Asked in T10 how the 20 % applies when a refunded order used only part of an advance (A-16). The PO answered that guests can get money back only by cancelling a table booking. The spec (§4.5) and Q-005 still give COUNTER and ADMIN a Refund action on paid orders.
+- **PO statement (2026-12-24):** "customer refund cabe only for table booking ta cancel korar jonno. ar kono way nai refund cawar."
+- **Why it matters:** Read strictly, the Refund action on orders should be removed, which changes the spec and Q-005.
+- **Question:** Remove Refund from paid orders (void stays for mistakes), or keep it for staff as a rarely used correction?
+- **Recommended:** Confirm before removing, because it reverses Q-005. Until then the action stays as built, and A-16 only matters if staff use it.
+- **My answer:**
+- **Status:** OPEN

@@ -62,9 +62,9 @@ Rules: code trimmed + upper-cased, `^[A-Z0-9][A-Z0-9 -]{0,11}$`; capacity intege
 | `POST /orders/search` | CO (own branch; another branch → 403), AD (read-only: one branch or all tenant branches) | Body `{branchId?, from?, to?, status?, q?, page=1, pageSize=20 (≤100)}` (`.strict()`). A search is a POST so a phone number never lands in a URL or the request log (T08; it replaced T07's `GET /branches/:branchId/orders`, which is gone). COUNTER without `branchId` = own branch; ADMIN without it = every branch of the tenant; other-tenant `branchId` → 404; SUPER_ADMIN → 403. Newest first, paged (`meta`); `from` inclusive / `to` exclusive (ISO with offset); `q` = receipt no (any case) or part of the phone |
 | `GET /orders/:id` | CO (own branch), AD (to refund / view) | full order incl. snapshots and receipt branding data |
 | `POST /orders/:id/void` `{reason}` | CO (own branch); AD → 403 | PAID→VOIDED; reason trimmed 3–300; otherwise 409 `INVALID_TRANSITION`; stores reason, actor, time |
-| `POST /orders/:id/refund` `{reason}` | CO (own branch), **AD (any branch of tenant, any time)** | PAID→REFUNDED |
+| `POST /orders/:id/refund` `{reason}` | CO (own branch), **AD (any branch of tenant, any time)** | PAID→REFUNDED. If the order used a booking advance, the same transaction marks 80 % of the whole advance as returned and 20 % as kept; the advance can't be used again (Q-006) |
 
-Payments: 1–4 entries, each method at most once, integer amount > 0. `customerPhone`: absent/""/null → null; non-phone text → 422. Order JSON: `id, branchId, receiptNo, receiptSeq, status, customerPhone, items[{menuItemId,name,unitPrice,quantity,lineTotal}], payments[{method,amount}], subtotal, total, advanceCredit, bookingId, createdById, createdByName, statusReason, statusChangedAt, statusChangedById, createdAt`; `GET /orders/:id` adds `branch{id,name,address,phone}`. No PUT/PATCH/DELETE on orders.
+Payments: 1–4 entries, each method at most once, integer amount > 0. `customerPhone`: absent/""/null → null; non-phone text → 422. Order JSON: `id, branchId, receiptNo, receiptSeq, status, customerPhone, items[{menuItemId,name,unitPrice,quantity,lineTotal}], payments[{method,amount}], subtotal, total, advanceCredit, bookingId, createdById, createdByName, statusReason, statusChangedAt, statusChangedById, createdAt`, plus `advanceRefund {returned, kept} | null` (T10, Q-006: only for orders that used a booking advance; PAID = what a refund would hand back and keep, REFUNDED = what it did, VOIDED = null); `GET /orders/:id` adds `branch{id,name,address,phone}`. No PUT/PATCH/DELETE on orders.
 
 Receipt view data = `GET /orders/:id` plus public tenant branding and branch name/address (receipt is rendered client-side, print CSS).
 
@@ -76,27 +76,28 @@ Receipt view data = `GET /orders/:id` plus public tenant branding and branch nam
 | `GET /branches/:branchId/bookings?date=YYYY-MM-DD&status?&tableId?` | Bookings overlapping that **business day** (cutoff hour, A-15), ordered by start; unpaged (≤ 500). `date` required; unknown params → 422. |
 | `GET /bookings/:id` | Booking DTO. Another branch → 403, other tenant → 404. |
 | `PATCH /bookings/:id` `{tableId?, customerName?, customerPhone?, partySize?\|null, startAt?, endAt?, notes?\|null}` | Only while `BOOKED` (else 409 `INVALID_TRANSITION`); fee is not editable (unknown key → 422). A new start without an end keeps the length. Moving time/table re-runs the overlap check excluding itself. Archived branch → 409. |
-| `POST /bookings/:id/seat` · `/complete` · `/cancel` `{reason}` | `BOOKED→SEATED` (`seatedAt`), `SEATED→COMPLETED` (`completedAt`), `BOOKED→CANCELLED` (`cancelledAt`, `cancelReason` 3–300 chars; any fee gets `returnedAt` = now, Q-004). Anything else → 409 `INVALID_TRANSITION`; of two simultaneous transitions one wins. Allowed on archived branches. |
+| `POST /bookings/:id/seat` · `/complete` · `/cancel` `{reason}` | `BOOKED→SEATED` (`seatedAt`), `SEATED→COMPLETED` (`completedAt`), `BOOKED→CANCELLED` (`cancelledAt`, `cancelReason` 3–300 chars; any fee gets `returnedAt` = now: a CHARGE goes back in full (Q-004), an ADVANCE minus the 20 % kept (Q-006)). Anything else → 409 `INVALID_TRANSITION`; of two simultaneous transitions one wins. Allowed on archived branches. |
 
-Booking DTO: `id, branchId, tableId, tableCode, customerName, customerPhone, partySize, startAt, endAt, status, fee {type, amount, collectedAt, returnedAt} | null, notes, createdById, seatedAt, completedAt, cancelledAt, cancelReason, advanceAppliedTo {orderId, receiptNo} | null, createdAt`. No DELETE.
+Booking DTO: `id, branchId, tableId, tableCode, customerName, customerPhone, partySize, startAt, endAt, status, fee {type, amount, collectedAt, returnedAt, refund {returned, kept}} | null, notes, createdById, seatedAt, completedAt, cancelledAt, cancelReason, advanceAppliedTo {orderId, receiptNo} | null, createdAt`. `fee.refund` is the recorded split once returned, otherwise the split that would apply now. No DELETE.
 
-**Advance credit at checkout (Q-001, T09):** `POST /branches/:branchId/orders` with `bookingId`: the booking must be this branch's (else 404), `SEATED` (else 422 `bookingId`), with an `ADVANCE` fee not returned (else 422), and not already used by a PAID order (else 409 `CONFLICT` "This advance was already used on GUL-000123"). `advanceCredit = min(advance, total)`; payments must equal `total − advanceCredit` and may be **empty when that is 0**. Two checkouts using one advance at once → one 201, one 409. Voiding or refunding that order frees the advance.
+**Advance credit at checkout (Q-001, T09):** `POST /branches/:branchId/orders` with `bookingId`: the booking must be this branch's (else 404), `SEATED` (else 422 `bookingId`), with an `ADVANCE` fee not returned (else 422), and not already used by another order that is not VOIDED (else 409 `CONFLICT` "This advance was already used on GUL-000123"). `advanceCredit = min(advance, total)`; payments must equal `total − advanceCredit` and may be **empty when that is 0**. Two checkouts using one advance at once → one 201, one 409. Voiding that order frees the advance; refunding it pays the advance out and uses it up (Q-006).
 
 ### Finance (AD only)
-`GET /finance/summary?branchId=<id|all>&period=day|week|month&date=YYYY-MM-DD` →
+`GET /finance/summary?branchId=<id|all>&period=day|week|month&date=YYYY-MM-DD` (implemented T10; defaults `all`, `day`, today's business day; COUNTER / SA → 403; other tenant's branch → 404; bad or unknown parameters → 422) →
 ```json
 { "data": {
-  "range": { "from": "…UTC", "to": "…UTC", "label": "…", "cutoffHour": 4 },
+  "range": { "from": "…UTC", "to": "…UTC", "date": "2026-12-22", "label": "22 Dec 2026", "cutoffHour": 4 },
   "branchScope": "all" | "<branchId>",
   "grossPaidSales": 0, "orderCount": 0, "averageOrderValue": 0,
   "paymentTotals": { "CASH": 0, "BKASH": 0, "NAGAD": 0, "CARD": 0 },
+  "advanceCreditsApplied": 0,
   "voided":   { "count": 0, "total": 0 },
   "refunded": { "count": 0, "total": 0 },
   "bookingFees": { "ADVANCE": 0, "CHARGE": 0, "total": 0 },
-  "perBranch": [ { "branchId": "", "name": "", "grossPaidSales": 0, "orderCount": 0 } ]
+  "perBranch": [ { "branchId": "", "name": "", "status": "ACTIVE", "grossPaidSales": 0, "orderCount": 0 } ]
 }}
 ```
-Archived branches remain valid `branchId` values.
+Archived branches remain valid `branchId` values and appear in `perBranch` (one row per tenant branch for `all`, otherwise `[]`). `range.to` is exclusive. `Σ paymentTotals + advanceCreditsApplied = grossPaidSales`. Weeks run Saturday–Friday. Bucketing rules: [database.md](database.md).
 
 ## Authorization matrix
 

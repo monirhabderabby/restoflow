@@ -94,6 +94,14 @@ export function Receipt({ order, branding }: { order: OrderDetail; branding: Bra
             <dd className="text-right">{formatMoney(p.amount)}</dd>
           </div>
         ))}
+        {order.status === 'REFUNDED' && order.advanceRefund && (
+          <>
+            <dt>Advance returned</dt>
+            <dd className="text-right">{formatMoney(order.advanceRefund.returned)}</dd>
+            <dt>Advance kept (20%)</dt>
+            <dd className="text-right">{formatMoney(order.advanceRefund.kept)}</dd>
+          </>
+        )}
       </dl>
       <p className="mt-4 text-center text-xs text-ink-muted">Thank you!</p>
     </article>
