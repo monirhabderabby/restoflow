@@ -37,13 +37,13 @@ Every requirement in `restoflow-final.md` gets an ID, an implementing task, and 
 | R-BK-1 | Phone bookings with start/end; default 90 min (§4.6) | T09 | API — verified T09: `bookings.test.ts` "creates a booking: default 90 minutes…", "…keeps an explicit end time", validation 422 suite; UI `bookings-view.test.tsx`, live run (T2 9:00–10:30 pm) |
 | R-BK-2 | Block overlapping active bookings on same table → 409 (§4.6, DC-5) | T09 | Overlap + concurrency tests — verified T09: `bookings.test.ts` "DC-5 overlap matrix", "cancelled and completed bookings free the table", "20 parallel creates → exactly 1 success" (10 runs green; fails without the table lock), reschedule conflict + parallel reschedule; UI inline 409 (`bookings-view.test.tsx`, live run) |
 | R-BK-3 | Optional fee, type `ADVANCE` (credited against final bill) vs `CHARGE` (§4.6) | T09 (record), T07 (credit), see Q-001 | Tests — verified T09: `bookings.test.ts` fee validation, "advance credit at checkout" suite (credit, cap at total, empty payments, CHARGE no credit, once only, parallel, void frees it); UI `pos-view.test.tsx` advance tests; live ৳900 − ৳500 = ৳400 |
-| R-BK-4 | Status BOOKED→SEATED→COMPLETED or CANCELLED (§4.6) | T09 | Transition tests — verified T09: `bookings.test.ts` "transitions" suite (timestamps, Q-004 fee returned, invalid 409, seat vs cancel race) |
-| R-FIN-1 | Filter branch/all + day/week/month relative to date (§4.7) | T10 | API tests |
-| R-FIN-2 | Asia/Dhaka, configurable cutoff default 4 (§4.7) | T04 (setting), T10 | 12:30 AM boundary test — configurable part verified T04: `branches.test.ts` "/tenant/settings" suite, `cutoff.test.ts`; boundary math T10 |
-| R-FIN-3 | Gross paid sales, order count, AOV (§4.7) | T10 | Fixture tests |
-| R-FIN-4 | Payment-method totals (§4.7) | T10 | DC-4 |
-| R-FIN-5 | Voided/refunded counts+totals, excluded from paid sales (§4.7) | T10 | DC-6 |
-| R-FIN-6 | Booking fees split ADVANCE vs CHARGE (§4.7) | T10 | Fixture tests |
+| R-BK-4 | Status BOOKED→SEATED→COMPLETED or CANCELLED (§4.6) | T09 | Transition tests — verified T09: `bookings.test.ts` "transitions" suite (timestamps, Q-004 / Q-006 fee returned, invalid 409, seat vs cancel race) |
+| R-FIN-1 | Filter branch/all + day/week/month relative to date (§4.7) | T10 | API tests — verified T10: `finance.test.ts` boundaries + scope suites, `business-day.test.ts`; UI `finance-view.test.tsx` |
+| R-FIN-2 | Asia/Dhaka, configurable cutoff default 4 (§4.7) | T04 (setting), T10 | 12:30 AM boundary test — configurable part verified T04: `branches.test.ts` "/tenant/settings" suite, `cutoff.test.ts`; boundary math verified T10: `finance.test.ts` (12:30 am with cutoff 4 and 0, exactly 04:00:00) |
+| R-FIN-3 | Gross paid sales, order count, AOV (§4.7) | T10 | Fixture tests — verified T10: `finance.test.ts` DC-4, average rounding, zero orders, sums beyond 32 bits |
+| R-FIN-4 | Payment-method totals (§4.7) | T10 | DC-4 — verified T10: `finance.test.ts` "DC-4"; live recount from raw orders matched |
+| R-FIN-5 | Voided/refunded counts+totals, excluded from paid sales (§4.7) | T10 | DC-6 — verified T10: `finance.test.ts` "DC-6" (Q-005 original day) |
+| R-FIN-6 | Booking fees split ADVANCE vs CHARGE (§4.7) | T10 | Fixture tests — verified T10: `finance.test.ts` booking-fee tests; Q-006 split in `bookings.test.ts` |
 | R-ES-1 | EdgeStore route handler at `app/api/edgestore/[...edgestore]/route.ts` (§5) | T02 (super-admin), T05 (restaurant-web) | Upload works — restaurant-web verified T05 with real keys (staff photo uploaded, stored, displayed; anonymous upload 401); super-admin logo upload still pending (T02) |
 | R-ES-2 | Buckets `tenantLogos`, `staffAvatars` (§5) | T02, T05 | Config review — `staffAvatars` (image ≤ 1 MB) in restaurant-web route (T05) |
 | R-ES-3 | Client uploads directly; only URL sent to Express (§5) | T02, T05 | Network inspection / API accepts URL only — staff: `staff.test.ts` rejects non-EdgeStore/http `avatarUrl` (T05) |
@@ -64,11 +64,11 @@ Every requirement in `restoflow-final.md` gets an ID, an implementing task, and 
 | ID | Criterion | Task | Verification |
 | --- | --- | --- | --- |
 | DC-1 | Two restaurant-web instances (different tenant ids) show different logo/name/HQ/slogan | T03, T11 | Run two instances on two ports; Playwright asserts distinct branding — partial T03 (two dev instances, distinct login HTML); Playwright in T11 |
-| DC-2 | GENERAL can't log in; COUNTER can't reach finance or another branch | T05, T11 | API + Playwright: 403s — GENERAL part + COUNTER cross-branch verified T05 (`staff.test.ts`, `branches.test.ts` "counter of branch X (HTTP)"); finance part T10/T11 |
+| DC-2 | GENERAL can't log in; COUNTER can't reach finance or another branch | T05, T11 | API + Playwright: 403s — GENERAL part + COUNTER cross-branch verified T05 (`staff.test.ts`, `branches.test.ts` "counter of branch X (HTTP)"); finance part verified T10 (`finance.test.ts`: COUNTER 403); Playwright T11 |
 | DC-3 | Editing a menu price leaves past receipts unchanged | T07, T11 | Test: order → patch price → refetch order — verified T07: `orders.test.ts` "DC-3…"; T11 end-to-end |
-| DC-4 | CASH+BKASH split reconciles in finance | T10, T11 | Fixture: payments sum equals gross |
+| DC-4 | CASH+BKASH split reconciles in finance | T10, T11 | Fixture: payments sum equals gross — verified T10 (API + live UI): `finance.test.ts`; Playwright T11 |
 | DC-5 | Overlapping booking → 409 | T09, T11 | Sequential + parallel requests — verified T09 (API tests above; live: 10 parallel requests → 1 × 201, 9 × 409); browser smoke T11 |
-| DC-6 | Voided orders drop out of paid revenue but stay in void totals | T10, T11 | Fixture test |
+| DC-6 | Voided orders drop out of paid revenue but stay in void totals | T10, T11 | Fixture test — verified T10 (API): `finance.test.ts`; Playwright T11 |
 
 ## Assumptions & open questions touching requirements
 

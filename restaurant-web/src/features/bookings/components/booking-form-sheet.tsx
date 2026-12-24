@@ -247,7 +247,7 @@ function BookingForm({
               error={errors.feeAmount?.message}
               help={
                 feeType === 'ADVANCE'
-                  ? 'Taken now and taken off the bill when the guests pay.'
+                  ? 'Taken now and taken off the bill when the guests pay. If they want it back, the restaurant keeps 20%.'
                   : 'Taken now and kept; it does not reduce the bill.'
               }
             >

@@ -29,6 +29,11 @@ export function useOrderAction() {
   return useMutation({
     mutationFn: ({ id, action, reason }: { id: string; action: 'void' | 'refund'; reason: string }) =>
       action === 'void' ? api.voidOrder(id, reason) : api.refundOrder(id, reason),
-    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => {
+      // Reversing a sale frees or pays out its booking advance and changes the finance figures.
+      void qc.invalidateQueries({ queryKey: ['bookings'] });
+      void qc.invalidateQueries({ queryKey: ['finance'] });
+      return qc.invalidateQueries({ queryKey: KEY });
+    },
   });
 }

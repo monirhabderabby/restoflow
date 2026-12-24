@@ -185,7 +185,8 @@ model Booking {
   feeType       BookingFeeType?
   feeAmount     Int?                               // both set or both null
   feeCollectedAt DateTime?
-  feeReturnedAt DateTime?                          // Q-004: set when fee returned on cancel
+  feeReturnedAt DateTime?                          // fee given back: cancel, or refund of the order that used it
+  feeReturnedAmount Int?                           // Q-006: poisha handed back (80 % of ADVANCE, all of CHARGE); null = all (pre-T10 rows)
   notes         String?
   createdById   String        @db.ObjectId
   seatedAt      DateTime?
@@ -198,6 +199,7 @@ model Booking {
   table         DiningTable   @relation(fields: [tableId], references: [id])
   @@index([tableId, startAt, endAt])
   @@index([branchId, startAt])
+  @@index([branchId, feeCollectedAt])
   @@index([branchId, feeCollectedAt])
 }
 ```
@@ -217,8 +219,8 @@ model Booking {
 | `endAt > startAt`; default `endAt = startAt + 90 min` | bookings.service |
 | Overlap among `BOOKED`/`SEATED` on same table | bookings.service (see architecture §5.3) |
 | Booking window: start ≥ now − 5 min, ≤ 1 year ahead; length ≤ 12 h (A-13) | bookings.service |
-| Booking advance credited at most once: booking `SEATED`, fee `ADVANCE` not returned, no other PAID order with that `bookingId`; checked again inside the checkout transaction after touching the booking (A-14) | orders/advance-credit.ts |
-| Cancel sets `feeReturnedAt = cancelledAt` whenever a fee exists (Q-004) | bookings.service |
+| Booking advance credited at most once: booking `SEATED`, fee `ADVANCE` not returned, no other order with that `bookingId` that is not VOIDED; checked again inside the checkout transaction after touching the booking (A-14) | orders/advance-credit.ts |
+| Giving a fee back sets `feeReturnedAt` + `feeReturnedAmount`: on cancel (Q-004), and for an advance when the order that used it is refunded (same transaction as the order). `CHARGE` → all; `ADVANCE` → amount − 20 % (kept part rounded half up, Q-006). The kept part is always `feeAmount − feeReturnedAmount` | bookings/advance-refund.ts, orders/advance-credit.ts |
 | `feeType` and `feeAmount` both or neither; amount > 0 | bookings.service |
 | Archived branch: no new orders/bookings; reads allowed | orders/bookings.service |
 | Tables/menu referenced by active orders/bookings are deactivated, never deleted | tables/menu.service |
@@ -228,13 +230,14 @@ model Booking {
 ## Finance bucketing
 
 - `cutoffHour` (default 4) from `Tenant`. Business day *D* = `[D 04:00, D+1 04:00)` in +06:00. Convert to UTC for queries.
-- Periods relative to chosen date *D*: `day` = that business day; `week` = 7 consecutive business days starting at the week-start day (see Q-003, default Saturday); `month` = calendar month of *D* using business-day boundaries (1st 04:00 → next 1st 04:00).
-- Order metrics bucket by `Order.createdAt`. Booking fees bucket by `Booking.feeCollectedAt`. (Void/refund bucketing: Q-005, default original sale date.)
-- Output sums: `grossPaidSales = Σ total (status=PAID)`, `orderCount = count(PAID)`, `averageOrderValue = round(gross/count)` (0 if none), `paymentTotals[m] = Σ payments.amount where order PAID`, `voided/refunded = {count, total}`, `bookingFees = {ADVANCE, CHARGE, total}` (excluding fees on bookings whose fee was refunded per Q-004).
+- Periods relative to chosen date *D*: `day` = that business day; `week` = 7 consecutive business days starting at the week-start day (Saturday, Q-003); `month` = calendar month of *D* using business-day boundaries (1st 04:00 → next 1st 04:00).
+- Order metrics bucket by `Order.createdAt`. Booking fees bucket by `Booking.feeCollectedAt`. Voids/refunds stay on the original sale's day (Q-005); a returned fee stays on the day it was collected.
+- Output sums: `grossPaidSales = Σ total (status=PAID)`, `orderCount = count(PAID)`, `averageOrderValue = round(gross/count)` (0 if none), `paymentTotals[m] = Σ payments.amount where order PAID`, `voided/refunded = {count, total}`, `advanceCreditsApplied = Σ advanceCredit where order PAID` (so `Σ paymentTotals + advanceCreditsApplied = grossPaidSales`), `bookingFees = {ADVANCE, CHARGE, total}` = Σ `feeAmount` − what was given back (a returned advance leaves its kept 20 %, Q-006).
+- Computed in Mongo (`aggregateRaw`), all order figures in one pass so they always agree with each other; sums are 64-bit.
 
 ## Indexes rationale
 
-Finance queries: `(branchId, status, createdAt)`. Overlap: `(tableId, startAt, endAt)`. Receipt uniqueness: `(branchId, receiptSeq)`. Login: `email` unique. Branch list: `(tenantId, name)`.
+Finance queries: `(branchId, createdAt)` for orders, `(branchId, feeCollectedAt)` for booking fees. Overlap: `(tableId, startAt, endAt)`. Receipt uniqueness: `(branchId, receiptSeq)`. Login: `email` unique. Branch list: `(tenantId, name)`.
 
 ## Deliberate non-modelling
 

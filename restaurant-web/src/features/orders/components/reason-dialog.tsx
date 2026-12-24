@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { MoneyText } from '@/components/shared/money-text';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api-client';
-import { formatMoney } from '@/lib/money';
+import { formatMoney, sumMinor } from '@/lib/money';
 import type { Order } from '../api';
 import { useOrderAction } from '../hooks';
 
@@ -75,6 +76,7 @@ function ReasonForm({ order, action, onClose }: { order: Order; action: OrderAct
           . {copy.body}
         </DialogDescription>
       </DialogHeader>
+      {order.advanceRefund && <AdvanceNote order={order} split={order.advanceRefund} action={action} />}
       <div className="my-4 space-y-1.5">
         <Label htmlFor="reason">Reason</Label>
         <Textarea
@@ -102,5 +104,23 @@ function ReasonForm({ order, action, onClose }: { order: Order; action: OrderAct
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/** The sale used a booking advance: a refund pays out 80 % of it (Q-006), a void frees it. */
+function AdvanceNote({ order, split, action }: { order: Order; split: NonNullable<Order['advanceRefund']>; action: OrderAction }) {
+  const paid = sumMinor(order.payments.map((p) => p.amount));
+  return (
+    <p className="mt-4 rounded-[10px] border bg-surface-sunken px-3 py-2 text-sm">
+      {action === 'void' ? (
+        'The booking advance on this sale is freed, so you can use it on the correct sale.'
+      ) : (
+        <>
+          Hand back <MoneyText minor={sumMinor([paid, split.returned])} className="font-semibold" />: <MoneyText minor={paid} /> paid at the till
+          plus <MoneyText minor={split.returned} /> of the booking advance. The restaurant keeps <MoneyText minor={split.kept} /> (20%), and the
+          advance can&apos;t be used again.
+        </>
+      )}
+    </p>
   );
 }

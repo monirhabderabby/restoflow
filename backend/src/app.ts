@@ -10,6 +10,7 @@ import { prisma } from './lib/prisma.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { branchRoutes } from './modules/branches/branches.routes.js';
+import { financeRoutes } from './modules/finance/finance.routes.js';
 import { menuRoutes } from './modules/menu/menu.routes.js';
 import { staffRoutes } from './modules/staff/staff.routes.js';
 import { tableRoutes } from './modules/tables/tables.routes.js';
@@ -48,6 +49,7 @@ export function createApp(opts: AppOptions = {}): Express {
   app.use('/api/v1', tableRoutes());
   app.use('/api/v1', orderRoutes());
   app.use('/api/v1', bookingRoutes());
+  app.use('/api/v1/finance', financeRoutes());
   app.use('/api/v1/branches', branchRoutes());
   app.use('/api/v1/staff', staffRoutes());
   app.use('/api/v1/menu-items', menuRoutes());

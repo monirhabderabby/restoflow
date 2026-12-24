@@ -1,3 +1,4 @@
+import type { FeeRefund } from '@/features/bookings/api';
 import { api, apiPage, type Page } from '@/lib/api-client';
 
 export type OrderStatus = 'PAID' | 'VOIDED' | 'REFUNDED';
@@ -20,6 +21,8 @@ export type Order = {
   total: number;
   advanceCredit: number;
   bookingId: string | null;
+  /** Set when a booking advance was used: its split if refunded now, or as refunded (Q-006). */
+  advanceRefund: FeeRefund | null;
   createdById: string;
   createdByName: string;
   statusReason: string | null;

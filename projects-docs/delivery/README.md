@@ -18,7 +18,7 @@
 | [T07](T07-pos-backend.md) | POS backend: orders, receipts, void/refund | T05, T06 | DONE |
 | [T08](T08-pos-ui-and-receipt.md) | POS UI & printable receipt | T07 | DONE |
 | [T09](T09-bookings.md) | Table bookings (overlap, fees, transitions) | T06, (T07 for advance credit) | DONE |
-| [T10](T10-finance.md) | Branch financial statements | T07, T09 | NOT STARTED |
+| [T10](T10-finance.md) | Branch financial statements | T07, T09 | DONE |
 | [T11](T11-hardening-acceptance.md) | Hardening & spec acceptance verification | all | NOT STARTED |
 
 Parallelism: after T04, **T05 and T06 are independent**. T09 backend can start once T06 is done; its advance-credit hook (Q-001) is wired after T07. T08 and T09 are independent of each other.

@@ -7,6 +7,7 @@ import { AppError, notFound } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
 import { assertBranchAccess } from '../../middleware/branchScope.js';
 import { assertBranchActive } from '../branches/branches.service.js';
+import { feeRefundOf, splitFeeRefund, type FeeRefund } from './advance-refund.js';
 import type {
   CancelBookingInput,
   CreateBookingInput,
@@ -43,6 +44,8 @@ export type BookingDto = {
     amount: number;
     collectedAt: Date | null;
     returnedAt: Date | null;
+    /** Q-006: what goes back and what is kept, as recorded, or as it would be if returned now. */
+    refund: FeeRefund;
   } | null;
   notes: string | null;
   createdById: string;
@@ -58,6 +61,18 @@ export type BookingDto = {
 type BookingWithTable = Booking & { table: { code: string } };
 type AppliedMap = Map<string, { orderId: string; receiptNo: string }>;
 
+function feeDto(b: Booking): BookingDto['fee'] {
+  const refund = feeRefundOf(b);
+  if (!b.feeType || !b.feeAmount || !refund) return null;
+  return {
+    type: b.feeType,
+    amount: b.feeAmount,
+    collectedAt: b.feeCollectedAt,
+    returnedAt: b.feeReturnedAt,
+    refund,
+  };
+}
+
 const toDto = (b: BookingWithTable, applied: AppliedMap): BookingDto => ({
   id: b.id,
   branchId: b.branchId,
@@ -69,15 +84,7 @@ const toDto = (b: BookingWithTable, applied: AppliedMap): BookingDto => ({
   startAt: b.startAt,
   endAt: b.endAt,
   status: b.status,
-  fee:
-    b.feeType && b.feeAmount
-      ? {
-          type: b.feeType,
-          amount: b.feeAmount,
-          collectedAt: b.feeCollectedAt,
-          returnedAt: b.feeReturnedAt,
-        }
-      : null,
+  fee: feeDto(b),
   notes: b.notes,
   createdById: b.createdById,
   seatedAt: b.seatedAt,
@@ -374,7 +381,7 @@ export const completeBooking = (ctx: RequestContext, id: string): Promise<Bookin
     'Only seated bookings can be completed',
   );
 
-/** Q-004: the fee is always returned on cancel, so it drops out of collected totals (T10). */
+/** Q-004 / Q-006: cancelling returns a CHARGE in full and an ADVANCE minus the 20 % kept. */
 export const cancelBooking = (
   ctx: RequestContext,
   id: string,
@@ -390,7 +397,12 @@ export const cancelBooking = (
         status: 'CANCELLED',
         cancelledAt: now,
         cancelReason: input.reason,
-        ...(b.feeType ? { feeReturnedAt: now } : {}),
+        ...(b.feeType && b.feeAmount
+          ? {
+              feeReturnedAt: now,
+              feeReturnedAmount: splitFeeRefund(b.feeType, b.feeAmount).returned,
+            }
+          : {}),
       };
     },
     'Only bookings that are still booked can be cancelled',

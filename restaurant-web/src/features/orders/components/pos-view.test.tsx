@@ -46,7 +46,7 @@ const seated = {
   startAt: '2026-12-22T13:00:00Z',
   endAt: '2026-12-22T14:30:00Z',
   status: 'SEATED',
-  fee: { type: 'ADVANCE', amount: 20000, collectedAt: '2026-12-22T10:00:00Z', returnedAt: null },
+  fee: { type: 'ADVANCE', amount: 20000, collectedAt: '2026-12-22T10:00:00Z', returnedAt: null, refund: { returned: 16000, kept: 4000 } },
   notes: null,
   createdById: 'u1',
   seatedAt: '2026-12-22T13:05:00Z',

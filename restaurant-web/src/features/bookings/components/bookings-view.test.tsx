@@ -22,7 +22,7 @@ const booking = {
   startAt: toIso(today, '19:00'),
   endAt: toIso(today, '20:30'),
   status: 'BOOKED',
-  fee: { type: 'ADVANCE', amount: 50000, collectedAt: toIso(today, '10:00'), returnedAt: null },
+  fee: { type: 'ADVANCE', amount: 50000, collectedAt: toIso(today, '10:00'), returnedAt: null, refund: { returned: 40000, kept: 10000 } },
   notes: null,
   createdById: 'u1',
   seatedAt: null,
@@ -102,7 +102,7 @@ describe('BookingsView', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^T1, 7:00 pm – 8:30 pm, Karim/ }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel booking' }));
     const dialog = await screen.findByRole('dialog', { name: 'Cancel this booking?' });
-    expect(within(dialog).getByText(/advance is marked as returned/)).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('Hand back ৳400.00 to the guest. The restaurant keeps ৳100.00 (20%) of the ৳500.00 advance.');
     fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: ' x ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel booking' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('at least 3 characters');
