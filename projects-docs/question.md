@@ -75,5 +75,6 @@ Until answered, implementation uses the **Recommended** option, so no work is bl
 - **Why it matters:** Read strictly, the Refund action on orders should be removed, which changes the spec and Q-005.
 - **Question:** Remove Refund from paid orders (void stays for mistakes), or keep it for staff as a rarely used correction?
 - **Recommended:** Confirm before removing, because it reverses Q-005. Until then the action stays as built, and A-16 only matters if staff use it.
-- **My answer:**
-- **Status:** OPEN
+- **My answer (2026-12-24):** "ha, paid order theke Refund button ar API soriye dao."
+- **Applied:** the Refund button and `POST /orders/:id/refund` are gone for COUNTER and ADMIN. Replaces the admin refund in Q-005 and the order-refund part of Q-006, and narrows spec §3/§4.5 (void stays, with a reason). Orders refunded earlier stay visible and in reports.
+- **Status:** ANSWERED – applied

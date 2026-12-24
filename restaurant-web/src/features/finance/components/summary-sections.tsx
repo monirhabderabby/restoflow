@@ -20,16 +20,18 @@ export function HeadlineStats({ summary }: { summary: FinanceSummary }) {
   );
 }
 
+/** Refunds were removed (Q-007): that row only shows for periods with older refunded orders. */
 export function ReversedPanel({ summary }: { summary: FinanceSummary }) {
+  const hasRefunds = summary.refunded.count > 0;
   return (
     <section aria-labelledby="reversed-heading" className="rounded-[10px] border border-l-[3px] border-l-chili bg-card p-5">
       <h2 id="reversed-heading" className="text-lg font-semibold">
-        Voided and refunded
+        {hasRefunds ? 'Voided and refunded' : 'Voided'}
       </h2>
       <p className="mt-1 text-sm text-ink-muted">Not part of paid sales. Shown on the day of the original sale.</p>
       <dl className="mt-3 divide-y text-sm">
         <ReversedRow icon={BanIcon} label="Voided" {...summary.voided} />
-        <ReversedRow icon={Undo2Icon} label="Refunded" {...summary.refunded} />
+        {hasRefunds && <ReversedRow icon={Undo2Icon} label="Refunded" {...summary.refunded} />}
       </dl>
     </section>
   );

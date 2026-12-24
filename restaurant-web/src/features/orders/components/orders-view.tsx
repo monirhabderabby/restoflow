@@ -1,6 +1,6 @@
 'use client';
 
-import { BanIcon, ChevronLeftIcon, ChevronRightIcon, ClipboardListIcon, SearchIcon, Undo2Icon, XIcon } from 'lucide-react';
+import { BanIcon, ChevronLeftIcon, ChevronRightIcon, ClipboardListIcon, SearchIcon, XIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import type { Order, OrderStatus } from '../api';
 import { useOrderSearch } from '../hooks';
 import { OrderStatusBadge, PaymentChip } from './order-badges';
-import { ReasonDialog, type OrderAction } from './reason-dialog';
+import { VoidDialog } from './void-dialog';
 
 const PAGE_SIZE = 20;
 const ALL = 'ALL';
@@ -32,7 +32,7 @@ const STATUS_FILTERS = [
 type Mode = 'counter' | 'admin';
 
 /**
- * Orders list. Counter: own branch, Void + Refund. Admin (Q-005): any branch, Refund only.
+ * Orders list. Counter: own branch, with Void. Admin: any branch, read-only (Q-007).
  * Search runs on submit and is sent in a POST body, so phone numbers never reach a URL.
  */
 export function OrdersView({ mode }: { mode: Mode }) {
@@ -41,7 +41,7 @@ export function OrdersView({ mode }: { mode: Mode }) {
   const [status, setStatus] = useState<OrderStatus | typeof ALL>(ALL);
   const [branchId, setBranchId] = useState<string>(ALL);
   const [page, setPage] = useState(1);
-  const [pending, setPending] = useState<{ order: Order; action: OrderAction } | null>(null);
+  const [voiding, setVoiding] = useState<Order | null>(null);
 
   const query = useOrderSearch({
     page,
@@ -59,8 +59,8 @@ export function OrdersView({ mode }: { mode: Mode }) {
         title="Orders"
         description={
           mode === 'counter'
-            ? 'Sales at your branch, newest first. Open one to reprint, void or refund it.'
-            : 'Sales at every branch. Open one to see the receipt or refund it.'
+            ? 'Sales at your branch, newest first. Open one to reprint or void it.'
+            : 'Sales at every branch. Open one to see the receipt.'
         }
       />
 
@@ -149,19 +149,19 @@ export function OrdersView({ mode }: { mode: Mode }) {
         <>
           <ul className={cn('flex flex-col gap-2', query.isFetching && 'opacity-70')}>
             {query.data.data.map((o) => (
-              <OrderRow key={o.id} order={o} href={`${base}/${o.id}`} mode={mode} onAction={(action) => setPending({ order: o, action })} />
+              <OrderRow key={o.id} order={o} href={`${base}/${o.id}`} mode={mode} onVoid={() => setVoiding(o)} />
             ))}
           </ul>
           <Pagination page={page} total={query.data.meta.total} onPage={setPage} />
         </>
       )}
 
-      <ReasonDialog order={pending?.order ?? null} action={pending?.action ?? 'refund'} onClose={() => setPending(null)} />
+      <VoidDialog order={voiding} onClose={() => setVoiding(null)} />
     </>
   );
 }
 
-function OrderRow({ order, href, mode, onAction }: { order: Order; href: string; mode: Mode; onAction: (a: OrderAction) => void }) {
+function OrderRow({ order, href, mode, onVoid }: { order: Order; href: string; mode: Mode; onVoid: () => void }) {
   const paid = order.status === 'PAID';
   const count = order.items.reduce((n, i) => n + i.quantity, 0);
   return (
@@ -179,27 +179,15 @@ function OrderRow({ order, href, mode, onAction }: { order: Order; href: string;
       </div>
       <OrderStatusBadge status={order.status} />
       <MoneyText minor={order.total} className="w-28 text-right text-base font-medium" />
-      {paid && (
-        <div className="flex gap-1">
-          {mode === 'counter' && (
-            <Button
-              variant="outline"
-              className="min-h-12 border-chili/50 text-chili hover:text-chili"
-              onClick={() => onAction('void')}
-              aria-label={`Void ${order.receiptNo}`}
-            >
-              <BanIcon aria-hidden /> Void
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            className="min-h-12 border-chili/50 text-chili hover:text-chili"
-            onClick={() => onAction('refund')}
-            aria-label={`Refund ${order.receiptNo}`}
-          >
-            <Undo2Icon aria-hidden /> Refund
-          </Button>
-        </div>
+      {paid && mode === 'counter' && (
+        <Button
+          variant="outline"
+          className="min-h-12 border-chili/50 text-chili hover:text-chili"
+          onClick={onVoid}
+          aria-label={`Void ${order.receiptNo}`}
+        >
+          <BanIcon aria-hidden /> Void
+        </Button>
       )}
     </li>
   );

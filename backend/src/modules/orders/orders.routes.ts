@@ -8,8 +8,9 @@ import { createOrderSchema, searchOrdersSchema, reasonSchema } from './orders.sc
 
 /**
  * Mounted at /api/v1 (paths span /branches/... and /orders/...), so guards are per route.
- * POS, receipts and void are COUNTER-only (own branch). Q-005: ADMIN may also search, read and
- * refund any order of the tenant (search is read-only; the admin Orders page uses it to find a refund). No PUT/PATCH/DELETE: orders are never edited or deleted.
+ * POS, receipts and void are COUNTER-only (own branch). ADMIN may search and read any order of the
+ * tenant, nothing more. No refund route: money goes back only when a booking is cancelled (Q-007).
+ * No PUT/PATCH/DELETE: orders are never edited or deleted.
  */
 export function orderRoutes(): Router {
   const r = Router();
@@ -25,6 +26,5 @@ export function orderRoutes(): Router {
   r.post('/orders/search', ...counterOrAdmin, validate(searchOrdersSchema), c.search);
   r.get('/orders/:id', ...counterOrAdmin, c.get);
   r.post('/orders/:id/void', ...counter, validate(reasonSchema), c.voidOrder);
-  r.post('/orders/:id/refund', ...counterOrAdmin, validate(reasonSchema), c.refund);
   return r;
 }

@@ -169,7 +169,7 @@ describe('GET /finance/summary: figures (R-FIN-3..6)', () => {
     expect(d.averageOrderValue).toBe(Math.round(148008 / 4));
   });
 
-  it('DC-6: a void and a refund leave paid sales and appear in their own totals, on the sale’s day', async () => {
+  it('DC-6: a void (and an order refunded before Q-007) leaves paid sales and appears in its own totals, on the sale’s day', async () => {
     const f = await tenantFixture(app);
     const { admin, counter, branchId } = f;
     const keep = await seedOrder(branchId, { at, payments: [['CASH', 100]] });
@@ -177,17 +177,13 @@ describe('GET /finance/summary: figures (R-FIN-3..6)', () => {
     const r = await seedOrder(branchId, { at, payments: [['BKASH', 400]] });
     expect(await data(admin, day)).toMatchObject({ grossPaidSales: 750, orderCount: 3 });
 
-    // Reversed today, long after the sale: still reported on the sale's business day (Q-005).
-    for (const [id, action] of [
-      [v.id, 'void'],
-      [r.id, 'refund'],
-    ] as const) {
-      const res = await request(app)
-        .post(`/api/v1/orders/${id}/${action}`)
-        .set(counter)
-        .send({ reason: 'Mistake' });
-      expect(res.status).toBe(200);
-    }
+    // Voided today, long after the sale: still reported on the sale's business day (Q-005).
+    const res = await request(app)
+      .post(`/api/v1/orders/${v.id}/void`)
+      .set(counter)
+      .send({ reason: 'Mistake' });
+    expect(res.status).toBe(200);
+    await prisma.order.update({ where: { id: r.id }, data: { status: 'REFUNDED' } });
     expect(await data(admin, day)).toMatchObject({
       grossPaidSales: keep.total,
       orderCount: 1,

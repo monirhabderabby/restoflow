@@ -623,78 +623,19 @@ describe('advance credit at checkout (Q-001, R-BK-3)', () => {
     expect((await sell(counter, branchId, body)).status).toBe(201);
   });
 
-  it('Q-006: refunding the order returns 80 % of the advance and uses it up', async () => {
+  it('an advance that was already given back cannot be credited', async () => {
     const { counter, branchId, kacchi, bookingId } = await seatedWithFee('ADVANCE', 20000);
-    const body = {
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: { feeReturnedAt: new Date(), feeReturnedAmount: 16000 },
+    });
+    const res = await sell(counter, branchId, {
       items: [{ menuItemId: kacchi.id, quantity: 1 }],
       payments: [{ method: 'CASH', amount: 25000 }],
       bookingId,
-    };
-    const first = await sell(counter, branchId, body);
-    expect(first.body.data.advanceRefund).toEqual({ returned: 16000, kept: 4000 });
-    const refund = await request(app)
-      .post(`/api/v1/orders/${first.body.data.id}/refund`)
-      .set(counter)
-      .send({ reason: 'Cold food' });
-    expect(refund.status).toBe(200);
-    expect(refund.body.data).toMatchObject({
-      status: 'REFUNDED',
-      advanceRefund: { returned: 16000, kept: 4000 },
     });
-
-    const b = (await request(app).get(`${B}/${bookingId}`).set(counter)).body.data;
-    expect(b.fee.returnedAt).toBe(refund.body.data.statusChangedAt);
-    expect(b.fee.refund).toEqual({ returned: 16000, kept: 4000 });
-    expect(b.advanceAppliedTo).toBeNull();
-
-    const again = await sell(counter, branchId, body);
-    expect(again.status).toBe(422);
-    expect(again.body.error.message).toContain('already given back');
-    expect(await prisma.order.count()).toBe(1);
-  });
-
-  it('Q-006: with an advance larger than the bill, the split covers the whole advance', async () => {
-    const { counter, branchId, kacchi, bookingId } = await seatedWithFee('ADVANCE', 100000);
-    const sale = await sell(counter, branchId, {
-      items: [{ menuItemId: kacchi.id, quantity: 1 }],
-      payments: [],
-      bookingId,
-    });
-    const res = await request(app)
-      .post(`/api/v1/orders/${sale.body.data.id}/refund`)
-      .set(counter)
-      .send({ reason: 'Cold food' });
-    expect(res.body.data.advanceRefund).toEqual({ returned: 80000, kept: 20000 });
-  });
-
-  it('Q-006: a void returns nothing; refund racing a re-checkout never lets the advance be reused', async () => {
-    const { counter, branchId, kacchi, bookingId } = await seatedWithFee('ADVANCE', 20000);
-    const body = {
-      items: [{ menuItemId: kacchi.id, quantity: 1 }],
-      payments: [{ method: 'CASH', amount: 25000 }],
-      bookingId,
-    };
-    const first = await sell(counter, branchId, body);
-    const voided = await request(app)
-      .post(`/api/v1/orders/${first.body.data.id}/void`)
-      .set(counter)
-      .send({ reason: 'Wrong table' });
-    expect(voided.body.data.advanceRefund).toBeNull();
-    const row = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
-    expect(row.feeReturnedAt).toBeNull();
-
-    const second = await sell(counter, branchId, body);
-    expect(second.status).toBe(201);
-    const [refund, ...sales] = await Promise.all([
-      request(app)
-        .post(`/api/v1/orders/${second.body.data.id}/refund`)
-        .set(counter)
-        .send({ reason: 'Cold food' }),
-      ...Array.from({ length: 5 }, () => sell(counter, branchId, body)),
-    ]);
-    expect(refund.status).toBe(200);
-    for (const s of sales) expect([409, 422]).toContain(s.status);
-    expect(await prisma.order.count({ where: { bookingId, status: 'PAID' } })).toBe(0);
+    expect(res.status).toBe(422);
+    expect(res.body.error.message).toContain('already given back');
   });
 
   it('two parallel checkouts with the same advance → one 201, one 409', async () => {

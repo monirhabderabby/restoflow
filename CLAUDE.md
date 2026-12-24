@@ -28,9 +28,9 @@ TypeScript strict · Express + Prisma + MongoDB (replica set) + zod · Next.js A
 
 - Roles: `SUPER_ADMIN` (no tenant), `ADMIN`, `COUNTER` (one branch), `GENERAL` (**no user account, can never log in**). Unauthorized role/cross-branch → `403`.
 - Backend is the sole authority; frontend role checks are UX only.
-- POS, bookings, receipts, void/refund = `COUNTER` only (own branch); exception (PO decision Q-005): `ADMIN` may **refund** any tenant order at any time. Finance, branches, staff, menu = `ADMIN`.
+- POS, bookings, receipts, void = `COUNTER` only (own branch). **Orders are never refunded** (PO decision Q-007): money goes back only when a table booking is cancelled (advance: 80 % back, 20 % kept, Q-006). `ADMIN` may search and read orders only. Finance, branches, staff, menu = `ADMIN`.
 - Money = integer minor units (poisha). Never floats. Server computes all prices/totals; clients never send prices.
-- Orders snapshot item name + unit price; never hard-delete orders; void/refund needs a reason; `Σ payments (+ advanceCredit) = total`.
+- Orders snapshot item name + unit price; never hard-delete orders; void needs a reason; `Σ payments (+ advanceCredit) = total`.
 - Receipt numbers: atomic counter inside the checkout transaction; unique, sequential.
 - Booking overlap (`existing.startAt < newEnd && existing.endAt > newStart`) → `409`; default duration 90 min.
 - Archive branches, never delete; archived = no new orders/bookings but reportable.
