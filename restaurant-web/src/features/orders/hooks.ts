@@ -23,14 +23,13 @@ export function useCheckout() {
   });
 }
 
-/** Void or refund: never optimistic (design.md §5); the list and receipt refetch afterwards. */
-export function useOrderAction() {
+/** Void: never optimistic (design.md §5); the list and receipt refetch afterwards. */
+export function useVoidOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action, reason }: { id: string; action: 'void' | 'refund'; reason: string }) =>
-      action === 'void' ? api.voidOrder(id, reason) : api.refundOrder(id, reason),
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => api.voidOrder(id, reason),
     onSuccess: () => {
-      // Reversing a sale frees or pays out its booking advance and changes the finance figures.
+      // Voiding a sale frees its booking advance and changes the finance figures.
       void qc.invalidateQueries({ queryKey: ['bookings'] });
       void qc.invalidateQueries({ queryKey: ['finance'] });
       return qc.invalidateQueries({ queryKey: KEY });

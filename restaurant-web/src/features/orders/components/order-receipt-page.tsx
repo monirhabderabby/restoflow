@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftIcon, BanIcon, PlusIcon, PrinterIcon, Undo2Icon } from 'lucide-react';
+import { ArrowLeftIcon, BanIcon, PlusIcon, PrinterIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorCard } from '@/components/shared/error-card';
@@ -9,17 +9,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useTenant } from '@/features/tenant/tenant-provider';
 import { ApiError } from '@/lib/api-client';
 import { useOrder } from '../hooks';
-import { ReasonDialog, type OrderAction } from './reason-dialog';
+import { VoidDialog } from './void-dialog';
 import { Receipt } from './receipt';
 
 /**
- * Receipt screen for counter and admin. Counter: Void + Refund on paid orders, and "New sale"
- * right after a checkout. Admin (Q-005): Refund only.
+ * Receipt screen for counter and admin. Counter: Void on paid orders, and "New sale" right after a
+ * checkout. Admin: view and print only (Q-007: orders are never refunded).
  */
 export function OrderReceiptPage({ id, mode, justSold = false }: { id: string; mode: 'counter' | 'admin'; justSold?: boolean }) {
   const branding = useTenant();
   const query = useOrder(id);
-  const [action, setAction] = useState<OrderAction | null>(null);
+  const [voiding, setVoiding] = useState(false);
   const newSale = useRef<HTMLAnchorElement>(null);
   const loaded = query.isSuccess;
   // Right after a sale the cashier's next tap is "New sale" (design.md §4): focus it.
@@ -65,13 +65,8 @@ export function OrderReceiptPage({ id, mode, justSold = false }: { id: string; m
           <PrinterIcon aria-hidden /> Print
         </Button>
         {paid && mode === 'counter' && (
-          <Button variant="outline" className="min-h-12 border-chili/50 text-chili hover:text-chili" onClick={() => setAction('void')}>
+          <Button variant="outline" className="min-h-12 border-chili/50 text-chili hover:text-chili" onClick={() => setVoiding(true)}>
             <BanIcon aria-hidden /> Void
-          </Button>
-        )}
-        {paid && (
-          <Button variant="outline" className="min-h-12 border-chili/50 text-chili hover:text-chili" onClick={() => setAction('refund')}>
-            <Undo2Icon aria-hidden /> Refund
           </Button>
         )}
       </div>
@@ -81,7 +76,7 @@ export function OrderReceiptPage({ id, mode, justSold = false }: { id: string; m
         </p>
       )}
       <Receipt order={order} branding={branding} />
-      <ReasonDialog order={action ? order : null} action={action ?? 'refund'} onClose={() => setAction(null)} />
+      <VoidDialog order={voiding ? order : null} onClose={() => setVoiding(false)} />
     </div>
   );
 }

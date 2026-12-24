@@ -61,3 +61,8 @@ Finance module, time lib, Finance UI.
 - Existing databases: run `npm run db:push` once for the new index (no data change needed; fees returned earlier count as returned in full).
 - T11: finance with 50k orders; Playwright for DC-4 / DC-6.
 - ~~Admin sidebar is clipped on wide screens in production builds~~ (existed before T10): fixed 2026-12-24, see notes.md.
+
+**2026-12-24 — follow-up: order refunds removed (Q-007)**
+- Removed `POST /orders/:id/refund`, the Refund buttons (counter and admin) and the advance pay-out on order refund. Money goes back only by cancelling a booking (80/20 on advances). Admin Orders is read-only.
+- Older `REFUNDED` orders stay searchable, printable and in finance totals; the Refunded row on Finance shows only when there are any.
+- backend **176 passed**, restaurant-web **131 passed**; typecheck, lint and `next build` clean.

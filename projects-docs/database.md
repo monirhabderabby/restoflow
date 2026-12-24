@@ -185,7 +185,7 @@ model Booking {
   feeType       BookingFeeType?
   feeAmount     Int?                               // both set or both null
   feeCollectedAt DateTime?
-  feeReturnedAt DateTime?                          // fee given back: cancel, or refund of the order that used it
+  feeReturnedAt DateTime?                          // fee given back when the booking is cancelled
   feeReturnedAmount Int?                           // Q-006: poisha handed back (80 % of ADVANCE, all of CHARGE); null = all (pre-T10 rows)
   notes         String?
   createdById   String        @db.ObjectId
@@ -214,13 +214,13 @@ model Booking {
 | `User.tenantId` null ⇔ role `SUPER_ADMIN` | auth/tenants.service |
 | One initial ADMIN per tenant via super-admin endpoint; more ADMINs not in scope | tenants.service |
 | `sum(payments.amount) + advanceCredit == total`, each amount > 0, ≥1 payment unless total−credit = 0 | orders.service |
-| Order status transitions: `PAID → VOIDED` or `PAID → REFUNDED` only; reason required (≥3 chars) | orders.service |
+| Order status transitions: `PAID → VOIDED` only; reason required. `REFUNDED` is kept for older orders, nothing sets it any more (Q-007) (≥3 chars) | orders.service |
 | Booking transitions: `BOOKED→SEATED→COMPLETED`, `BOOKED→CANCELLED`, `SEATED→CANCELLED` forbidden (decision A-05) | bookings.service |
 | `endAt > startAt`; default `endAt = startAt + 90 min` | bookings.service |
 | Overlap among `BOOKED`/`SEATED` on same table | bookings.service (see architecture §5.3) |
 | Booking window: start ≥ now − 5 min, ≤ 1 year ahead; length ≤ 12 h (A-13) | bookings.service |
 | Booking advance credited at most once: booking `SEATED`, fee `ADVANCE` not returned, no other order with that `bookingId` that is not VOIDED; checked again inside the checkout transaction after touching the booking (A-14) | orders/advance-credit.ts |
-| Giving a fee back sets `feeReturnedAt` + `feeReturnedAmount`: on cancel (Q-004), and for an advance when the order that used it is refunded (same transaction as the order). `CHARGE` → all; `ADVANCE` → amount − 20 % (kept part rounded half up, Q-006). The kept part is always `feeAmount − feeReturnedAmount` | bookings/advance-refund.ts, orders/advance-credit.ts |
+| Giving a fee back sets `feeReturnedAt` + `feeReturnedAmount`: on cancel only (Q-004, Q-007). `CHARGE` → all; `ADVANCE` → amount − 20 % (kept part rounded half up, Q-006). The kept part is always `feeAmount − feeReturnedAmount` | bookings/advance-refund.ts |
 | `feeType` and `feeAmount` both or neither; amount > 0 | bookings.service |
 | Archived branch: no new orders/bookings; reads allowed | orders/bookings.service |
 | Tables/menu referenced by active orders/bookings are deactivated, never deleted | tables/menu.service |

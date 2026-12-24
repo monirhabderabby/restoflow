@@ -1,6 +1,6 @@
-import type { FeeRefund } from '@/features/bookings/api';
 import { api, apiPage, type Page } from '@/lib/api-client';
 
+/** REFUNDED only exists on older orders: refunds were removed (Q-007). */
 export type OrderStatus = 'PAID' | 'VOIDED' | 'REFUNDED';
 export const PAYMENT_METHODS = ['CASH', 'BKASH', 'NAGAD', 'CARD'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
@@ -21,8 +21,6 @@ export type Order = {
   total: number;
   advanceCredit: number;
   bookingId: string | null;
-  /** Set when a booking advance was used: its split if refunded now, or as refunded (Q-006). */
-  advanceRefund: FeeRefund | null;
   createdById: string;
   createdByName: string;
   statusReason: string | null;
@@ -64,5 +62,3 @@ export const searchOrders = (body: OrderSearch): Promise<Page<Order[]>> =>
 export const getOrder = (id: string) => api<OrderDetail>(`/orders/${id}`);
 export const voidOrder = (id: string, reason: string) =>
   api<Order>(`/orders/${id}/void`, { method: 'POST', body: JSON.stringify({ reason }) });
-export const refundOrder = (id: string, reason: string) =>
-  api<Order>(`/orders/${id}/refund`, { method: 'POST', body: JSON.stringify({ reason }) });

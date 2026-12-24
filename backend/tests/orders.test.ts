@@ -465,7 +465,7 @@ describe('POST /orders/search', () => {
     expect((await search(foreign.counter)).body.meta.total).toBe(0);
   });
 
-  it('admin (read-only, for refunds): all branches of the tenant or one; never another tenant', async () => {
+  it('admin (read-only): all branches of the tenant or one; never another tenant', async () => {
     const { admin, counter, branchId, tenantId, borhani } = await setup();
     const other = await makeBranch(tenantId);
     const otherCounter = await loginHeaders(
@@ -545,7 +545,7 @@ describe('POST /orders/search', () => {
   });
 });
 
-describe('void / refund', () => {
+describe('void', () => {
   async function paidOrder() {
     const s = await setup();
     const sale = await sell(s.counter, s.branchId, {
@@ -568,26 +568,36 @@ describe('void / refund', () => {
       statusChangedById: expect.any(String),
     });
     expect(res.body.data.statusChangedAt).toEqual(expect.any(String));
-    for (const action of ['void', 'refund']) {
-      const again = await request(app)
-        .post(`${O}/${id}/${action}`)
-        .set(counter)
-        .send({ reason: 'Again please' });
-      expect(again.status, action).toBe(409);
-      expect(again.body.error.code).toBe('INVALID_TRANSITION');
-    }
+    const again = await request(app)
+      .post(`${O}/${id}/void`)
+      .set(counter)
+      .send({ reason: 'Again please' });
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('INVALID_TRANSITION');
   });
 
-  it('counter refunds; a refunded order cannot be voided', async () => {
-    const { counter, id } = await paidOrder();
-    expect(
-      (await request(app).post(`${O}/${id}/refund`).set(counter).send({ reason: 'Cold food' })).body
-        .data.status,
-    ).toBe('REFUNDED');
-    expect(
-      (await request(app).post(`${O}/${id}/void`).set(counter).send({ reason: 'Cold food' }))
-        .status,
-    ).toBe(409);
+  it('Q-007: orders cannot be refunded by anyone; the route is gone', async () => {
+    const { admin, counter, id } = await paidOrder();
+    for (const h of [admin, counter]) {
+      const res = await request(app).post(`${O}/${id}/refund`).set(h).send({ reason: 'Cold food' });
+      expect(res.status).toBe(404);
+    }
+    expect((await prisma.order.findUniqueOrThrow({ where: { id } })).status).toBe('PAID');
+  });
+
+  it('an order refunded before Q-007 is still listed and readable, and cannot be voided', async () => {
+    const { admin, counter, id } = await paidOrder();
+    await prisma.order.update({
+      where: { id },
+      data: { status: 'REFUNDED', statusReason: 'Cold food', statusChangedAt: new Date() },
+    });
+    const list = await request(app).post(`${O}/search`).set(admin).send({ status: 'REFUNDED' });
+    expect(list.body.data.map((o: { id: string }) => o.id)).toEqual([id]);
+    expect((await request(app).get(`${O}/${id}`).set(counter)).body.data.statusReason).toBe(
+      'Cold food',
+    );
+    const res = await request(app).post(`${O}/${id}/void`).set(counter).send({ reason: 'Mistake' });
+    expect(res.status).toBe(409);
   });
 
   it('a reason is required (3+ characters after trimming); unknown keys rejected', async () => {
@@ -617,27 +627,15 @@ describe('void / refund', () => {
     expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
   });
 
-  it('Q-005: ADMIN refunds any branch (archived included) at any time, but cannot void', async () => {
+  it('ADMIN cannot void; the counter can, also after the branch is archived', async () => {
     const { admin, counter, id, branchId } = await paidOrder();
-    expect(
-      (await request(app).post(`${O}/${id}/void`).set(admin).send({ reason: 'Not allowed' }))
-        .status,
-    ).toBe(403);
-    await prisma.order.update({
-      where: { id },
-      data: { createdAt: new Date('2025-01-01T10:00:00Z') },
-    });
+    const body = { reason: 'Wrong items' };
+    expect((await request(app).post(`${O}/${id}/void`).set(admin).send(body)).status).toBe(403);
     await prisma.branch.update({
       where: { id: branchId },
       data: { status: 'ARCHIVED', archivedAt: new Date() },
     });
-    const res = await request(app)
-      .post(`${O}/${id}/refund`)
-      .set(admin)
-      .send({ reason: 'Customer complaint' });
-    expect(res.status).toBe(200);
-    expect(res.body.data.status).toBe('REFUNDED');
-    expect((await request(app).get(`${O}/${id}`).set(counter)).body.data.status).toBe('REFUNDED');
+    expect((await request(app).post(`${O}/${id}/void`).set(counter).send(body)).status).toBe(200);
   });
 
   it('cross-branch counter 403, other tenant 404, super admin 403, no token 401', async () => {
@@ -651,24 +649,12 @@ describe('void / refund', () => {
     );
     const foreign = await tenantFixture(app);
     const sa = await superAdminHeaders(app);
-    for (const action of ['void', 'refund']) {
-      const url = `${O}/${id}/${action}`;
-      const body = { reason: 'Some reason' };
-      expect((await request(app).post(url).set(otherCounter).send(body)).status, action).toBe(403);
-      expect((await request(app).post(url).set(foreign.counter).send(body)).status, action).toBe(
-        404,
-      );
-      expect((await request(app).post(url).set(sa).send(body)).status, action).toBe(403);
-      expect((await request(app).post(url).send(body)).status, action).toBe(401);
-    }
-    expect(
-      (
-        await request(app)
-          .post(`${O}/${id}/refund`)
-          .set(foreign.admin)
-          .send({ reason: 'Some reason' })
-      ).status,
-    ).toBe(404);
+    const url = `${O}/${id}/void`;
+    const body = { reason: 'Some reason' };
+    expect((await request(app).post(url).set(otherCounter).send(body)).status).toBe(403);
+    expect((await request(app).post(url).set(foreign.counter).send(body)).status).toBe(404);
+    expect((await request(app).post(url).set(sa).send(body)).status).toBe(403);
+    expect((await request(app).post(url).send(body)).status).toBe(401);
     expect((await prisma.order.findUniqueOrThrow({ where: { id } })).status).toBe('PAID');
   });
 

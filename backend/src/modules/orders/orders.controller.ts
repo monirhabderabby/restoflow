@@ -48,13 +48,3 @@ export async function voidOrder(req: Request, res: Response): Promise<void> {
     ),
   });
 }
-
-export async function refund(req: Request, res: Response): Promise<void> {
-  res.json({
-    data: await service.refundOrder(
-      getCtx(req),
-      parseObjectId(req.params.id),
-      req.body as ReasonInput,
-    ),
-  });
-}

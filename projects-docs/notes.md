@@ -24,15 +24,15 @@ Keep organised; append under the right heading; don't duplicate other docs — l
 | A-05 | `SEATED` bookings cannot be cancelled (must complete); `BOOKED → CANCELLED` only | Spec lists CANCELLED as alternative to the SEATED path |
 | A-06 | Exactly one initial ADMIN created by SUPER_ADMIN; further ADMINs out of scope | Spec: "first ADMIN" only |
 | A-07 | Booking requires `customerName` + `customerPhone` (phone bookings) | Spec calls them phone bookings; POS phone stays optional |
-| A-08 | ADMIN has no POS/booking/void powers; sees sales via finance. **Amended by Q-005:** ADMIN can refund any tenant order at any time | Spec §3 table + PO answer |
+| A-08 | ADMIN has no POS/booking/void powers; sees sales via finance. **Amended by Q-005, then Q-007:** ADMIN can search and read any tenant order; nobody refunds orders | Spec §3 table + PO answers |
 | A-09 | Deactivating (not deleting) users/staff/menu/tables; archived branch staff stay but cannot sell | Spec forbids hard delete of orders; consistency |
 | A-10 | Tenant `isActive=false` blocks login for that tenant's users | Super-admin hygiene; no UI beyond a toggle in T02 |
 | A-11 | Refunds/voids record state only; no money movement or payment-gateway reversal | Non-goal NG-1 |
 | A-12 | Counter user sees receipt reprint for own branch orders any time | Receipt view requirement |
 | A-13 | Booking window rules: start may be up to 5 min in the past (typing at the door), at most 1 year ahead; a booking lasts at most 12 h | Guards against typos; spec silent (T09) |
-| A-14 | A booking advance can be credited only once the guests are **SEATED** (seated bookings can't be cancelled, A-05, so a fee can never be both returned and credited); one order per advance; voiding that order frees it again, refunding it pays the advance out (Q-006) | Q-001 + Q-004 consistency (T09, amended T10) |
+| A-14 | A booking advance can be credited only once the guests are **SEATED** (seated bookings can't be cancelled, A-05, so a fee can never be both returned and credited); one order per advance; voiding that order frees it again | Q-001 + Q-004 consistency (T09, amended T10) |
 | A-15 | Booking day views use the tenant's business day (cutoff hour), so a 1 am booking shows under the evening before; COUNTER may read `GET /tenant/settings` for this | Same rule as finance (T09) |
-| A-16 | When a refunded order used only part of an advance (advance ৳1,000 on a ৳450 bill), the 80/20 split applies to the **whole** advance (৳800 back, ৳200 kept), not to the ৳450 credited | Literal reading of the Q-006 rule "keeps 20 % of the advance" (T10) |
+| A-16 | _Withdrawn:_ it covered refunds of orders that used an advance; orders are no longer refunded (Q-007) | PO decision 2026-12-24 |
 
 ## Technical considerations
 

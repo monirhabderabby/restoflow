@@ -55,16 +55,16 @@ Rules: `basePrice` integer poisha 0…100,000,000 (floats/negatives → 422); na
 `GET /branches/:branchId/tables` (AD; CO own; natural order T2 < T10) · `POST /branches/:branchId/tables` `{code,capacity}` (AD, CO own branch — "admin or counter setup") · `PATCH /tables/:id` `{code?,capacity?,isActive?}` (same branch checks: other tenant 404, CO other branch 403) · no DELETE.
 Rules: code trimmed + upper-cased, `^[A-Z0-9][A-Z0-9 -]{0,11}$`; capacity integer 1–50; duplicate code in the branch → 409 `details[{path:'code'}]` (same code in another branch is fine); create on an archived branch → 409 `BRANCH_ARCHIVED` (listing/editing still allowed).
 
-### Orders / POS (CO own branch only — spec §3 gives POS, receipts, void/refund to COUNTER)
+### Orders / POS (CO own branch only — spec §3; refund removed by Q-007)
 | | | |
 | --- | --- | --- |
 | `POST /branches/:branchId/orders` | CO | Body `{items:[{menuItemId,quantity}], payments:[{method,amount}], customerPhone?, bookingId?}` (`.strict()`: no prices/totals from the client). Optional header `Idempotency-Key` (`[A-Za-z0-9_-]{8,100}`): a replay returns the stored order with **200** (new order 201). Server merges duplicate items, snapshots name + price, totals, numbers. 422 `PAYMENT_MISMATCH` (`details[0].message` "Expected <due>, received <paid>") / `ITEM_INACTIVE` (one detail per item) / `VALIDATION_ERROR`; 404 unknown item or booking; 409 `BRANCH_ARCHIVED`; 409 `CONFLICT` if write-conflict retries run out (resend with the same key) |
 | `POST /orders/search` | CO (own branch; another branch → 403), AD (read-only: one branch or all tenant branches) | Body `{branchId?, from?, to?, status?, q?, page=1, pageSize=20 (≤100)}` (`.strict()`). A search is a POST so a phone number never lands in a URL or the request log (T08; it replaced T07's `GET /branches/:branchId/orders`, which is gone). COUNTER without `branchId` = own branch; ADMIN without it = every branch of the tenant; other-tenant `branchId` → 404; SUPER_ADMIN → 403. Newest first, paged (`meta`); `from` inclusive / `to` exclusive (ISO with offset); `q` = receipt no (any case) or part of the phone |
-| `GET /orders/:id` | CO (own branch), AD (to refund / view) | full order incl. snapshots and receipt branding data |
+| `GET /orders/:id` | CO (own branch), AD (view) | full order incl. snapshots and receipt branding data |
 | `POST /orders/:id/void` `{reason}` | CO (own branch); AD → 403 | PAID→VOIDED; reason trimmed 3–300; otherwise 409 `INVALID_TRANSITION`; stores reason, actor, time |
-| `POST /orders/:id/refund` `{reason}` | CO (own branch), **AD (any branch of tenant, any time)** | PAID→REFUNDED. If the order used a booking advance, the same transaction marks 80 % of the whole advance as returned and 20 % as kept; the advance can't be used again (Q-006) |
+| ~~`POST /orders/:id/refund`~~ | — | Removed (Q-007) → 404. Status `REFUNDED` remains only on older orders: still searchable, readable and counted in finance `refunded` |
 
-Payments: 1–4 entries, each method at most once, integer amount > 0. `customerPhone`: absent/""/null → null; non-phone text → 422. Order JSON: `id, branchId, receiptNo, receiptSeq, status, customerPhone, items[{menuItemId,name,unitPrice,quantity,lineTotal}], payments[{method,amount}], subtotal, total, advanceCredit, bookingId, createdById, createdByName, statusReason, statusChangedAt, statusChangedById, createdAt`, plus `advanceRefund {returned, kept} | null` (T10, Q-006: only for orders that used a booking advance; PAID = what a refund would hand back and keep, REFUNDED = what it did, VOIDED = null); `GET /orders/:id` adds `branch{id,name,address,phone}`. No PUT/PATCH/DELETE on orders.
+Payments: 1–4 entries, each method at most once, integer amount > 0. `customerPhone`: absent/""/null → null; non-phone text → 422. Order JSON: `id, branchId, receiptNo, receiptSeq, status, customerPhone, items[{menuItemId,name,unitPrice,quantity,lineTotal}], payments[{method,amount}], subtotal, total, advanceCredit, bookingId, createdById, createdByName, statusReason, statusChangedAt, statusChangedById, createdAt`; `GET /orders/:id` adds `branch{id,name,address,phone}`. No PUT/PATCH/DELETE on orders.
 
 Receipt view data = `GET /orders/:id` plus public tenant branding and branch name/address (receipt is rendered client-side, print CSS).
 
@@ -80,7 +80,7 @@ Receipt view data = `GET /orders/:id` plus public tenant branding and branch nam
 
 Booking DTO: `id, branchId, tableId, tableCode, customerName, customerPhone, partySize, startAt, endAt, status, fee {type, amount, collectedAt, returnedAt, refund {returned, kept}} | null, notes, createdById, seatedAt, completedAt, cancelledAt, cancelReason, advanceAppliedTo {orderId, receiptNo} | null, createdAt`. `fee.refund` is the recorded split once returned, otherwise the split that would apply now. No DELETE.
 
-**Advance credit at checkout (Q-001, T09):** `POST /branches/:branchId/orders` with `bookingId`: the booking must be this branch's (else 404), `SEATED` (else 422 `bookingId`), with an `ADVANCE` fee not returned (else 422), and not already used by another order that is not VOIDED (else 409 `CONFLICT` "This advance was already used on GUL-000123"). `advanceCredit = min(advance, total)`; payments must equal `total − advanceCredit` and may be **empty when that is 0**. Two checkouts using one advance at once → one 201, one 409. Voiding that order frees the advance; refunding it pays the advance out and uses it up (Q-006).
+**Advance credit at checkout (Q-001, T09):** `POST /branches/:branchId/orders` with `bookingId`: the booking must be this branch's (else 404), `SEATED` (else 422 `bookingId`), with an `ADVANCE` fee not returned (else 422), and not already used by another order that is not VOIDED (else 409 `CONFLICT` "This advance was already used on GUL-000123"). `advanceCredit = min(advance, total)`; payments must equal `total − advanceCredit` and may be **empty when that is 0**. Two checkouts using one advance at once → one 201, one 409. Voiding that order frees the advance.
 
 ### Finance (AD only)
 `GET /finance/summary?branchId=<id|all>&period=day|week|month&date=YYYY-MM-DD` (implemented T10; defaults `all`, `day`, today's business day; COUNTER / SA → 403; other tenant's branch → 404; bad or unknown parameters → 422) →
@@ -110,10 +110,10 @@ Archived branches remain valid `branchId` values and appear in `perBranch` (one 
 | Menu read | ✘ | all | active only | — |
 | Tables | ✘ | ✔ | own branch | — |
 | Orders create | ✘ | ✘ | own branch | — |
-| Orders read / void | ✘ | ✘ (read-by-id only for refund) | own branch | — |
-| Order refund | ✘ | ✔ any branch, no time limit | own branch | — |
+| Orders read | ✘ | ✔ any branch (search, by id) | own branch | — |
+| Order void | ✘ | ✘ | own branch | — |
 | Bookings | ✘ | ✘ | own branch | — |
 | Tenant settings (cutoff) | ✘ | read + change | read (T09) | — |
 | Finance | ✘ | ✔ | ✘ | — |
 
-> Spec §3 gives POS, bookings and receipts to COUNTER only, so ADMIN gets none of them. **PO decision (Q-005): ADMIN may additionally issue refunds at any time.** Otherwise ADMIN sees sales through finance only. `PATCH /tenant/settings` (cutoff hour) for ADMIN is an assumption (A-04) — spec says "configurable" without naming who configures it.
+> Spec §3 gives POS, bookings and receipts to COUNTER only, so ADMIN gets none of them, except read-only order search and receipts. **PO decision (Q-007): nobody refunds orders**; this replaces the Q-005 admin refund. `PATCH /tenant/settings` (cutoff hour) for ADMIN is an assumption (A-04) — spec says "configurable" without naming who configures it.
