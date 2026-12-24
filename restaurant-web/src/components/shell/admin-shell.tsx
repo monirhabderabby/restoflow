@@ -63,19 +63,19 @@ export function AdminShell({ email, children }: { email: string; children: React
       className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
       onClick={() => void onLogout()}
     >
-      <LogOutIcon className="size-4" /> <span className="max-[1100px]:md:sr-only">Sign out</span>
+      <LogOutIcon className="size-4" /> <span className="md:max-[1101px]:sr-only">Sign out</span>
     </Button>
   );
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="sticky top-0 hidden h-screen shrink-0 flex-col gap-6 bg-sidebar p-4 text-sidebar-foreground md:flex md:w-14 min-[1101px]:w-58 max-[1100px]:items-center max-[1100px]:px-2">
-        <div className="max-[1100px]:hidden"><Identity /></div>
+      <aside className="sticky top-0 hidden h-screen shrink-0 flex-col gap-6 bg-sidebar p-4 text-sidebar-foreground md:flex min-[1101px]:w-58 max-[1101px]:w-14 max-[1101px]:items-center max-[1101px]:px-2">
+        <div className="max-[1101px]:hidden"><Identity /></div>
         <div className="min-[1101px]:hidden"><Identity compact /></div>
-        <div className="max-[1100px]:hidden flex-1"><NavList /></div>
+        <div className="max-[1101px]:hidden flex-1"><NavList /></div>
         <div className="min-[1101px]:hidden flex-1"><NavList compact /></div>
         <div className="space-y-1">
-          <p className="truncate px-3 text-xs text-sidebar-foreground/60 max-[1100px]:hidden">{email}</p>
+          <p className="truncate px-3 text-xs text-sidebar-foreground/60 max-[1101px]:hidden">{email}</p>
           {signOut}
         </div>
       </aside>
