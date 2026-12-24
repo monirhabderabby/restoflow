@@ -60,4 +60,4 @@ Finance module, time lib, Finance UI.
 **Follow-ups**
 - Existing databases: run `npm run db:push` once for the new index (no data change needed; fees returned earlier count as returned in full).
 - T11: finance with 50k orders; Playwright for DC-4 / DC-6.
-- Admin sidebar is clipped on wide screens in production builds (existed before T10, see notes.md).
+- ~~Admin sidebar is clipped on wide screens in production builds~~ (existed before T10): fixed 2026-12-24, see notes.md.
